@@ -17,12 +17,12 @@ function PoseArrow({ pose, className, label, color }: { pose: Pose; className: s
     >
       {className === 'draft-pose' && <circle className="pose-sigma" r={POSE_SIGMA} />}
       <g transform={`rotate(${pose.yaw * RAD2DEG})`}>
-        <line className="pose-shaft" x1={0} y1={0} x2={0.5} y2={0} />
-        <path className="pose-head" d="M0.62 0 L0.44 -0.09 L0.44 0.09 Z" />
+        <line className="pose-shaft" x1={0} y1={0} x2={0.72} y2={0} />
+        <path className="pose-head" d="M0.9 0 L0.66 -0.13 L0.66 0.13 Z" />
       </g>
-      <circle className="pose-base" r={0.07} />
+      <circle className="pose-base" r={0.09} />
       {label && (
-        <text className="pose-label" y={-0.22}>
+        <text className="pose-label" y={-0.26}>
           {label}
         </text>
       )}
@@ -31,9 +31,11 @@ function PoseArrow({ pose, className, label, color }: { pose: Pose; className: s
 }
 
 export const DevLayer = memo(function DevLayer() {
-  const goals = useFleet(
-    useShallow(s => s.amrIds.flatMap(id => (s.amrs[id].navGoal ? [{ id, color: s.amrs[id].color, goal: s.amrs[id].navGoal! }] : []))),
-  );
+  // Selectors must return stable references (store values), never freshly built objects.
+  const ids = useFleet(s => s.amrIds);
+  const navGoals = useFleet(useShallow(s => s.amrIds.map(id => s.amrs[id].navGoal)));
+  const colors = useFleet(useShallow(s => s.amrIds.map(id => s.amrs[id].color)));
+  const goals = ids.flatMap((id, i) => (navGoals[i] ? [{ id, color: colors[i], goal: navGoals[i]! }] : []));
   const devOpen = useUi(s => s.devOpen);
   const draft = useUi(s => s.devDraft);
   const tool = useUi(s => s.devTool);

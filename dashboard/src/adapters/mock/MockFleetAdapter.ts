@@ -28,12 +28,8 @@ const MIN_BATTERY = 30;
 const CHARGED = 95;
 const DWELL = 1.5;
 
-const SITE = {
-  name: 'CAAR Lab · Hall',
-  graph: '/site/0.yaml',
-  mapYaml: '/site/caarlab_hall_edited.yaml',
-  mapImage: '/site/caarlab_hall_edited.pgm',
-};
+/** Site manifest; lists the map and nav graph files in the same folder. See public/site/README.md. */
+const SITE_DIR = '/site/';
 
 const FLEETS: Fleet[] = [
   { name: 'limo_fleet', label: 'Limo', robots: ['limo1', 'limo2'] },
@@ -174,14 +170,17 @@ export class MockFleetAdapter implements FleetAdapter {
   }
 
   private async loadSite(): Promise<SiteMap> {
-    const [graphText, metaText, image] = await Promise.all([
-      fetch(SITE.graph).then(r => r.text()),
-      fetch(SITE.mapYaml).then(r => r.text()),
-      fetch(SITE.mapImage).then(r => r.arrayBuffer()),
-    ]);
+    const get = async (file: string) => {
+      const res = await fetch(SITE_DIR + file);
+      if (!res.ok) throw new Error(`${SITE_DIR}${file}: HTTP ${res.status}`);
+      return res;
+    };
+    const manifest = (await (await get('site.json')).json()) as { name: string; graph: string; map: string };
+    const [graphText, metaText] = await Promise.all([get(manifest.graph).then(r => r.text()), get(manifest.map).then(r => r.text())]);
+    const meta = loadYaml(metaText) as MapYaml & { image: string };
+    const image = await get(meta.image).then(r => r.arrayBuffer());
     const graph = loadYaml(graphText) as RmfNavGraph;
-    const occupancy = occupancyFromPgm(image, loadYaml(metaText) as MapYaml);
-    return buildSite(SITE.name, graph, Object.fromEntries(ROBOTS.map(r => [r.id, r.charger])), occupancy);
+    return buildSite(manifest.name, graph, Object.fromEntries(ROBOTS.map(r => [r.id, r.charger])), occupancyFromPgm(image, meta));
   }
 
   private start(site: SiteMap) {

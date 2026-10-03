@@ -11,7 +11,7 @@ export interface FleetSink {
 
 /**
  * Boundary between the dashboard and a fleet backend. Replacing the mock simulator with an
- * Open-RMF / ROS 2 backed implementation (e.g. over the rmf_websocket API) needs no UI changes.
+ * Open-RMF / ROS 2 backed implementation (via rosbridge, see docs/RMF_INTEGRATION.md) needs no UI changes.
  * Map data must be in metres with y pointing down: a ROS map frame is y-up, so a real adapter
  * flips y and negates yaw before calling the sink.
  */
