@@ -1,140 +1,15 @@
-import { ArrowDown, ArrowUp, List, MapPin, MousePointerClick, Plus, Search, Trophy, X } from 'lucide-react';
-import { memo, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { Activity, ChevronDown, Gavel, ChevronRight, Clock3, ListChecks, Plus, Trophy, XCircle } from 'lucide-react';
+import { memo, useEffect, useRef, useState, type ReactNode } from 'react';
 import { useShallow } from 'zustand/react/shallow';
-import { TASK_STAGES, TERMINAL_TASK, TONE, TaskStatus as T, nodeLabel, stageIndex, type Task, type Tone } from '../../core/models';
+import { TASK_STAGES, TERMINAL_TASK, TONE, TaskStatus as T, stageIndex, type Task, type Tone } from '../../core/models';
 import { useFleet } from '../../state/fleetStore';
-import { useNodeName } from '../../state/hooks';
+import { useAdapter, useAmrList, useNodeName } from '../../state/hooks';
+import { AllocationBoard } from './AllocationBoard';
 import { useUi } from '../../state/uiStore';
 import { StatusPill } from '../common/StatusPill';
-import { usePatrolLength, useTaskPreview } from './useTaskPreview';
+import { Composer } from './Composer';
 
 const LINGER_MS = 12_000;
-
-// ── Composer ──────────────────────────────────────────────────────────────
-
-function WaypointPicker() {
-  const map = useFleet(s => s.map);
-  const draft = useUi(s => s.draft);
-  const toggle = useUi(s => s.toggleDraftNode);
-  const setHover = useUi(s => s.setHoverNode);
-  const [query, setQuery] = useState('');
-  const nodes = useMemo(
-    () =>
-      (map?.nodes ?? [])
-        .filter(n => n.kind === 'patrol')
-        .sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true })),
-    [map],
-  );
-  const q = query.trim().toLowerCase();
-  const shown = q ? nodes.filter(n => n.name.toLowerCase().includes(q)) : nodes;
-
-  return (
-    <div className="picker">
-      <label className="search">
-        <Search size={14} />
-        <input value={query} onChange={e => setQuery(e.target.value)} placeholder={`Search ${nodes.length} waypoints`} />
-      </label>
-      <div className="chips" role="listbox" aria-label="Waypoints" aria-multiselectable="true">
-        {shown.map(n => {
-          const order = draft.indexOf(n.id);
-          return (
-            <button
-              key={n.id}
-              className="chip"
-              role="option"
-              aria-selected={order >= 0}
-              title={nodeLabel(n)}
-              onClick={() => toggle(n.id)}
-              onMouseEnter={() => setHover(n.id)}
-              onMouseLeave={() => setHover(null)}
-            >
-              {order >= 0 && <span className="chip-order">{order + 1}</span>}
-              {n.name}
-            </button>
-          );
-        })}
-        {!shown.length && <span className="muted">No waypoint matches “{query}”.</span>}
-      </div>
-    </div>
-  );
-}
-
-function Sequence() {
-  const draft = useUi(s => s.draft);
-  const { moveDraft, removeDraftAt } = useUi.getState();
-  const name = useNodeName();
-  const len = usePatrolLength()(draft);
-  if (!draft.length) return <p className="hint">Select one or more waypoints. They are visited in the order you pick them.</p>;
-  return (
-    <div className="sequence">
-      <ol className="seq-list">
-        {draft.map((id, i) => (
-            <li key={id} className="seq-item anim-rise">
-              <span className="seq-idx">{i + 1}</span>
-              <span className="seq-name">{name(id)}</span>
-              <button className="icon-btn" aria-label={`Move ${name(id)} up`} disabled={i === 0} onClick={() => moveDraft(i, -1)}>
-                <ArrowUp size={14} />
-              </button>
-              <button className="icon-btn" aria-label={`Move ${name(id)} down`} disabled={i === draft.length - 1} onClick={() => moveDraft(i, 1)}>
-                <ArrowDown size={14} />
-              </button>
-              <button className="icon-btn" aria-label={`Remove ${name(id)}`} onClick={() => removeDraftAt(i)}>
-                <X size={14} />
-              </button>
-            </li>
-          ))}
-      </ol>
-      <div className="seq-meta">
-        {draft.length} stop{draft.length === 1 ? '' : 's'}
-        {len ? ` · ≈ ${len.toFixed(1)} m between stops` : ''}
-      </div>
-    </div>
-  );
-}
-
-function Composer({ onClose }: { onClose: () => void }) {
-  const mapMode = useUi(s => s.mapSelectMode);
-  const hasDraft = useUi(s => s.draft.length > 0);
-  const { setMapSelectMode } = useUi.getState();
-  const preview = useTaskPreview();
-  return (
-    <section className="composer anim-rise">
-      <div className="composer-inner">
-        <div className="composer-head">
-          <h3>New patrol task</h3>
-          <button className="icon-btn" aria-label="Close" onClick={onClose}>
-            <X size={16} />
-          </button>
-        </div>
-        <div className="seg" role="tablist" aria-label="How to pick waypoints">
-          <button className="seg-btn" role="tab" aria-selected={!mapMode} onClick={() => setMapSelectMode(false)}>
-            <List size={14} /> From list
-          </button>
-          <button className="seg-btn" role="tab" aria-selected={mapMode} onClick={() => setMapSelectMode(true)}>
-            <MapPin size={14} /> On the map
-          </button>
-        </div>
-        {mapMode ? (
-          <div className="map-hint">
-            <MousePointerClick size={18} />
-            <p>Click waypoints on the map in the order the robot should visit them. Click again to remove.</p>
-          </div>
-        ) : (
-          <WaypointPicker />
-        )}
-        <Sequence />
-        <div className="composer-actions">
-          <button className="btn" onClick={onClose}>
-            Cancel
-          </button>
-          <button className="btn btn-primary" disabled={!hasDraft} onClick={preview}>
-            Review &amp; create
-          </button>
-        </div>
-      </div>
-    </section>
-  );
-}
 
 // ── Live tasks ────────────────────────────────────────────────────────────
 
@@ -195,29 +70,40 @@ function Allocation({ task }: { task: Task }) {
   );
 }
 
+/** Simulator: lowest cost wins. Live RMF: the dispatcher's QuickestFinishEvaluator — earliest finish wins. */
+const bidValue = (task: Task, b: Task['bids'][number]) => (task.rmf ? b.eta : b.cost);
+const fmtBid = (task: Task, v: number) => (task.rmf ? `${Math.round(v)} s` : v.toFixed(0));
+
 function Bidding({ task }: { task: Task }) {
   const label = useFleetLabel();
   const meta = useAmrMeta();
-  const submitted = task.bids.filter(b => b.state === 'submitted');
-  const max = Math.max(1, ...submitted.map(b => b.cost!));
-  const best = submitted.length ? Math.min(...submitted.map(b => b.cost!)) : null;
+  const submitted = task.bids.filter(b => b.state === 'submitted' && bidValue(task, b) != null);
+  const vals = submitted.map(b => bidValue(task, b)!);
+  const max = Math.max(1, ...vals);
+  const best = vals.length ? Math.min(...vals) : null;
   return (
     <>
-      <div className="phase-title">
-        Fleet bids <span className="muted">{submitted.length}/{task.bids.length} in · lowest cost wins</span>
+      <div className="phase-title" title={task.rmf ? 'Open-RMF dispatcher (QuickestFinishEvaluator): the fleet whose robot would finish this task first wins' : undefined}>
+        Fleet bids{' '}
+        <span className="muted">
+          {submitted.length}/{task.bids.length} in · {task.rmf ? 'earliest finish wins' : 'lowest cost wins'}
+        </span>
       </div>
       <div className="bids">
         {task.bids.map(b => {
           const m = meta(b.amrId);
-          const leading = b.state === 'submitted' && b.cost === best;
+          const v = b.state === 'submitted' ? bidValue(task, b) : null;
+          const leading = v != null && v === best;
           return (
             <div key={b.fleet} className={`bid ${b.state}${leading ? ' leading' : ''}`} style={{ ['--amr' as string]: m.color }}>
               <span className="bid-fleet">{label(b.fleet)}</span>
               <span className="bid-robot">{b.amrId ? <><Dot color={m.color} />{m.name}</> : '…'}</span>
               <span className="bid-bar">
-                <span className="bid-fill" style={{ width: b.state === 'submitted' ? `${20 + 80 * (b.cost! / max)}%` : '0%' }} />
+                <span className="bid-fill" style={{ width: v != null ? `${20 + 80 * (v / max)}%` : '0%' }} />
               </span>
-              <span className="bid-val">{b.state === 'submitted' ? b.cost!.toFixed(0) : b.state === 'pending' ? 'bidding…' : 'no bid'}</span>
+              <span className="bid-val" title={task.rmf && b.cost != null ? `RMF cost ${b.cost.toFixed(1)}` : undefined}>
+                {v != null ? fmtBid(task, v) : b.state === 'pending' ? 'bidding…' : 'no bid'}
+              </span>
             </div>
           );
         })}
@@ -238,9 +124,13 @@ function Winner({ task, detailed }: { task: Task; detailed: boolean }) {
   const label = useFleetLabel();
   const w = meta(task.winnerId);
   const bid = task.bids.find(b => b.fleet === task.winnerFleet);
-  const runner = task.bids.filter(b => b.state === 'submitted' && b.fleet !== task.winnerFleet).sort((a, b) => a.cost! - b.cost!)[0];
-  const tone: Tone = task.paused ? 'err' : TONE[task.status];
-  const pct = (task.progress.visited / Math.max(1, task.progress.total)) * 100;
+  const runner = task.bids
+    .filter(b => b.state === 'submitted' && b.fleet !== task.winnerFleet && bidValue(task, b) != null)
+    .sort((a, b) => bidValue(task, a)! - bidValue(task, b)!)[0];
+  const tone: Tone = task.paused ? 'err' : task.rmf?.waiting ? 'warn' : TONE[task.status];
+  // Live: progress is node by node along the route RMF planned; the simulator counts stops.
+  const route = task.status === T.EXECUTING ? task.rmf?.route ?? null : null;
+  const pct = route?.total ? (route.done / route.total) * 100 : (task.progress.visited / Math.max(1, task.progress.total)) * 100;
   return (
     <>
       <div className="winner" style={{ ['--amr' as string]: w.color }}>
@@ -248,22 +138,30 @@ function Winner({ task, detailed }: { task: Task; detailed: boolean }) {
         <span className="winner-text">
           <b>{w.name}</b> <span className="muted">· {label(task.winnerFleet)} fleet won</span>
         </span>
-        {detailed && bid?.cost != null && <span className="winner-cost">cost {bid.cost.toFixed(0)}</span>}
+        {detailed && bid && bidValue(task, bid) != null && (
+          <span className="winner-cost">{task.rmf ? 'finishes in' : 'cost'} {fmtBid(task, bidValue(task, bid)!)}</span>
+        )}
       </div>
       {detailed && runner && (
         <div className="runner muted">
-          Next best: {label(runner.fleet)} ({meta(runner.amrId).name}) · {runner.cost!.toFixed(0)}
+          Next best: {label(runner.fleet)} ({meta(runner.amrId).name}) · {task.rmf ? 'finishes in ' : ''}{fmtBid(task, bidValue(task, runner)!)}
         </div>
       )}
       <div className="progress-row">
         <span className="progress-label" data-tone={tone}>
-          {task.paused ? 'Paused · robot E-STOP' : WIN_TEXT[task.status] ?? task.status}
+          {task.paused
+            ? 'Paused · robot E-STOP'
+            : task.rmf?.waiting
+              ? `Waiting for ${task.rmf.waiting.join(', ')}`
+              : task.status === T.DISPATCHED && task.note
+                ? task.note
+                : WIN_TEXT[task.status] ?? task.status}
         </span>
         <span className="progress">
           <span className="progress-fill" style={{ width: `${pct}%` }} />
         </span>
-        <span className="progress-text">
-          {task.progress.visited}/{task.progress.total}
+        <span className="progress-text" title={route ? 'route nodes passed / total' : 'stops visited'}>
+          {route ? `node ${route.done}/${route.total}` : `${task.progress.visited}/${task.progress.total}`}
         </span>
       </div>
     </>
@@ -320,6 +218,70 @@ function PhaseBody({ task, focused }: { task: Task; focused: boolean }) {
   );
 }
 
+const ORIGIN: Record<Task['origin'], string> = { operator: 'dashboard', demo: 'demo (wms_v2)', external: 'wms script', system: 'automatic' };
+const categoryLabel = (t: Task) => {
+  const c = t.rmf?.category ?? t.type;
+  return c.charAt(0).toUpperCase() + c.slice(1);
+};
+
+const STAGE_TONE: Record<string, Tone> = {
+  generated: 'idle', submitted: 'info', accepted: 'info', auction: 'warn', bid: 'warn', awarded: 'ok', dispatched: 'info',
+  executing: 'info', completed: 'ok', rejected: 'err', failed: 'err', canceled: 'idle', cancel_requested: 'warn',
+  resent: 'warn', lost: 'err',
+};
+const stageTone = (stage: string): Tone => STAGE_TONE[stage] ?? 'idle';
+
+const secs = (ms: number) => (ms < 10_000 ? `${(ms / 1000).toFixed(1)} s` : ms < 120_000 ? `${Math.round(ms / 1000)} s` : `${Math.round(ms / 60_000)} min`);
+
+/** Live RMF log of one task (collapsed by default): ids and every RMF event with its timing. */
+function RmfDetail({ task }: { task: Task }) {
+  const adapter = useAdapter();
+  const [open, setOpen] = useState(false);
+  const rmf = task.rmf!;
+  const t0 = rmf.timeline[0]?.at ?? task.createdAt;
+  const active = !TERMINAL_TASK.has(task.status);
+  return (
+    <div className="rmf-detail" onClick={e => e.stopPropagation()}>
+      <div className="rmf-detail-bar">
+        <button className="btn-link rmf-toggle" onClick={() => setOpen(!open)} aria-expanded={open}>
+          {open ? <ChevronDown size={14} /> : <ChevronRight size={14} />} RMF log
+          <span className="muted"> · {rmf.taskId ?? 'not accepted yet'} · {rmf.timeline.length} events</span>
+        </button>
+        {active && adapter.cancelTask && (
+          <button className="btn btn-xs" onClick={() => adapter.cancelTask!(task.id)}>
+            <XCircle size={13} /> Cancel
+          </button>
+        )}
+      </div>
+      {open && (
+        <>
+          <dl className="facts rmf-ids">
+            <dt>Request</dt>
+            <dd title="ApiRequest.request_id on /task_api_requests">{rmf.requestId ?? '—'}</dd>
+            <dt>Places</dt>
+            <dd>{rmf.places.length ? rmf.places.join(' → ') : '—'}</dd>
+            {rmf.estimateMs != null && active && (
+              <>
+                <dt>RMF estimate</dt>
+                <dd>{secs(rmf.estimateMs)} left</dd>
+              </>
+            )}
+          </dl>
+          <ol className="timeline">
+            {rmf.timeline.map((e, i) => (
+              <li key={i} data-tone={stageTone(e.stage)}>
+                <span className="tl-dot" />
+                <span className="tl-time">+{secs(e.at - t0)}</span>
+                <span className="tl-text">{e.text}</span>
+              </li>
+            ))}
+          </ol>
+        </>
+      )}
+    </div>
+  );
+}
+
 const TaskCard = memo(function TaskCard({ task }: { task: Task }) {
   const focused = useUi(s => s.focusedTaskId === task.id);
   const setFocused = useUi(s => s.setFocusedTask);
@@ -344,7 +306,9 @@ const TaskCard = memo(function TaskCard({ task }: { task: Task }) {
     >
       <div className="task-head">
         <span className="task-id">{task.label}</span>
-        <span className="task-kind">Patrol{task.origin === 'demo' ? ' · demo' : ''}</span>
+        <span className="task-kind">
+          {categoryLabel(task)} · {task.rmf ? ORIGIN[task.origin] : task.origin === 'demo' ? 'demo' : 'operator'}
+        </span>
         <StatusPill status={task.paused ? 'PAUSED' : task.status} />
       </div>
       <div className="task-route">
@@ -360,6 +324,7 @@ const TaskCard = memo(function TaskCard({ task }: { task: Task }) {
       </div>
       <Stepper task={task} />
       <PhaseBody task={task} focused={focused} />
+      {task.rmf && focused && <RmfDetail task={task} />}
     </article>
   );
 });
@@ -373,14 +338,85 @@ function useNow(ms: number) {
   return now;
 }
 
+/** Live RMF KPIs over the tasks the dashboard knows about. */
+function Kpis({ tasks }: { tasks: Task[] }) {
+  const live = tasks.filter(t => t.rmf && t.origin !== 'system');
+  if (!live.length) return null;
+  const done = live.filter(t => t.status === T.COMPLETED);
+  const failed = live.filter(t => t.status === T.FAILED || t.status === T.CANCELLED);
+  const avg = (xs: number[]) => (xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : null);
+  const alloc = avg(live.map(t => (t.rmf!.times.awarded ?? 0) - (t.rmf!.times.generated ?? t.createdAt)).filter(x => x > 0));
+  const exec = avg(done.map(t => (t.rmf!.times.completed ?? 0) - (t.rmf!.times.executing ?? 0)).filter(x => x > 0));
+  const items: [string, string, Tone?][] = [
+    ['Generated', String(live.length)],
+    ['In flow', String(live.length - done.length - failed.length)],
+    ['Completed', String(done.length), done.length ? 'ok' : undefined],
+    ['Failed / cancelled', String(failed.length), failed.length ? 'err' : undefined],
+    ['Avg allocation', alloc != null ? secs(alloc) : '—'],
+    ['Avg execution', exec != null ? secs(exec) : '—'],
+  ];
+  return (
+    <div className="kpis">
+      {items.map(([k, v, tone]) => (
+        <div key={k} className="kpi" data-tone={tone}>
+          <span className="kpi-v">{v}</span>
+          <span className="kpi-k">{k}</span>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+/** Every RMF event of every task, newest first. */
+function ActivityFeed({ tasks }: { tasks: Task[] }) {
+  const setFocused = useUi(s => s.setFocusedTask);
+  const setView = useUi(s => s.setTasksView);
+  const events = tasks
+    .flatMap(t => (t.rmf?.timeline ?? []).map(e => ({ ...e, task: t })))
+    .sort((a, b) => b.at - a.at)
+    .slice(0, 300);
+  if (!events.length)
+    return (
+      <div className="empty">
+        <strong>No RMF activity yet</strong>
+        <span>Every request, auction, bid, award and robot update shows up here.</span>
+      </div>
+    );
+  return (
+    <ol className="timeline feed">
+      {events.map((e, i) => (
+        <li key={i} data-tone={stageTone(e.stage)}>
+          <span className="tl-dot" />
+          <span className="tl-time">{new Date(e.at).toLocaleTimeString([], { hour12: false })}</span>
+          <button
+            className="btn-link tl-task"
+            onClick={() => {
+              setFocused(e.task.id);
+              setView('tasks');
+            }}
+          >
+            {e.task.label}
+          </button>
+          <span className="tl-text">{e.text}</span>
+        </li>
+      ))}
+    </ol>
+  );
+}
+
 export function TasksPanel() {
   const composing = useUi(s => s.composerOpen);
   const setComposing = useUi(s => s.setComposerOpen);
+  const view = useUi(s => s.tasksView);
+  const setView = useUi(s => s.setTasksView);
   const tasks = useFleet(useShallow(s => Object.values(s.tasks)));
+  const amrs = useAmrList();
   const ready = useFleet(s => !!s.map);
   const now = useNow(1000);
+  const [showDone, setShowDone] = useState(false);
+  const finished = tasks.filter(t => TERMINAL_TASK.has(t.status) && t.origin !== 'system');
   const visible = tasks
-    .filter(t => !TERMINAL_TASK.has(t.status) || now - t.updatedAt < LINGER_MS)
+    .filter(t => !TERMINAL_TASK.has(t.status) || now - t.updatedAt < LINGER_MS || (showDone && t.origin !== 'system'))
     .sort((a, b) => b.createdAt - a.createdAt);
   const active = tasks.filter(t => !TERMINAL_TASK.has(t.status)).length;
   const done = tasks.filter(t => t.status === T.COMPLETED).length;
@@ -401,15 +437,44 @@ export function TasksPanel() {
         )}
       </div>
       {composing && <Composer onClose={close} />}
+      <div className="tasks-bar">
+        <div className="seg seg-3" role="tablist" aria-label="View">
+          <button className="seg-btn" role="tab" aria-selected={view === 'tasks'} onClick={() => setView('tasks')}>
+            <ListChecks size={14} /> Tasks
+          </button>
+          <button className="seg-btn" role="tab" aria-selected={view === 'allocation'} onClick={() => setView('allocation')}>
+            <Gavel size={14} /> Allocation
+          </button>
+          <button className="seg-btn" role="tab" aria-selected={view === 'activity'} onClick={() => setView('activity')}>
+            <Activity size={14} /> Activity
+          </button>
+        </div>
+        {view === 'tasks' && finished.length > 0 && (
+          <label className="switch" title="Keep completed, failed and cancelled tasks in the list">
+            <input type="checkbox" checked={showDone} onChange={e => setShowDone(e.target.checked)} />
+            <span className="switch-track" aria-hidden="true" />
+            <Clock3 size={13} /> Finished ({finished.length})
+          </label>
+        )}
+      </div>
+      <Kpis tasks={tasks} />
       <div className="panel-scroll tasks">
-        {visible.map(t => (
-          <TaskCard key={t.id} task={t} />
-        ))}
-        {!visible.length && (
-          <div className="empty">
-            <strong>No active tasks</strong>
-            <span>Create a patrol task to start a fleet auction.</span>
-          </div>
+        {view === 'activity' ? (
+          <ActivityFeed tasks={tasks} />
+        ) : view === 'allocation' ? (
+          <AllocationBoard tasks={tasks} amrs={amrs} />
+        ) : (
+          <>
+            {visible.map(t => (
+              <TaskCard key={t.id} task={t} />
+            ))}
+            {!visible.length && (
+              <div className="empty">
+                <strong>No active tasks</strong>
+                <span>Create a task to start an RMF fleet auction.</span>
+              </div>
+            )}
+          </>
         )}
       </div>
     </aside>

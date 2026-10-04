@@ -1,15 +1,14 @@
 import { Maximize, Minus, OctagonX, Plus, Route, Tag, Undo2 } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
-import { effectiveStatus, nodeLabel } from '../../core/models';
+import { effectiveStatus, nodeLabel, toRosPose } from '../../core/models';
 import { useFleet } from '../../state/fleetStore';
-import { useAmr, useGraph, useNodeName } from '../../state/hooks';
+import { useAdapter, useAmr, useGraph, useNodeName } from '../../state/hooks';
 import { useUi } from '../../state/uiStore';
 import { StatusPill } from '../common/StatusPill';
 import { Toasts } from '../common/Toasts';
-import { useTaskPreview } from '../tasks/useTaskPreview';
 import { AmrPaths, AmrRobots, useAmrAnimation, type AmrRegistry } from './AmrLayer';
 import { DevLayer } from './DevLayer';
-import { DraftRoute, MapBase, MapNodes, TaskRoutes } from './MapLayers';
+import { MapBase, MapNodes, TaskRoutes } from './MapLayers';
 import { useCamera } from './useCamera';
 
 type Hover = { kind: 'amr' | 'node'; id: string } | null;
@@ -84,25 +83,71 @@ function Legend() {
 
 function SelectBar() {
   const draft = useUi(s => s.draft);
+  const mode = useUi(s => s.composeMode);
   const { removeDraftAt, clearDraft, setMapSelectMode } = useUi.getState();
   const name = useNodeName();
-  const preview = useTaskPreview();
   return (
     <div className="select-bar anim-drop">
-      <span className="select-mode-tag">Pick waypoints</span>
-      <span className="select-seq">{draft.length ? draft.map(name).join(' → ') : 'Click waypoints in visiting order'}</span>
+      <span className="select-mode-tag">{mode === 'single' ? 'Single location' : `Multiple · ${draft.length} task${draft.length === 1 ? '' : 's'}`}</span>
+      <span className="select-seq">
+        {draft.length ? draft.map(name).join(', ') : mode === 'single' ? 'Click one location' : 'Click locations — each becomes its own task'}
+      </span>
       <button className="btn btn-xs" disabled={!draft.length} onClick={() => removeDraftAt(draft.length - 1)}>
         <Undo2 size={13} /> Undo
       </button>
       <button className="btn btn-xs" disabled={!draft.length} onClick={clearDraft}>
         Clear
       </button>
-      <button className="btn btn-xs btn-primary" disabled={!draft.length} onClick={preview}>
-        Create task
-      </button>
-      <button className="btn btn-xs" onClick={() => setMapSelectMode(false)}>
+      <button className="btn btn-xs btn-primary" onClick={() => setMapSelectMode(false)} title="Back to the task panel to review and send">
         Done
       </button>
+    </div>
+  );
+}
+
+/** Manual pose estimate / Nav2 goal for one robot: draw on the map, then confirm. */
+function ManualBar() {
+  const adapter = useAdapter();
+  const manual = useUi(s => s.manual)!;
+  const drawing = useUi(s => s.devDrawing);
+  const draft = useUi(s => s.devDraft);
+  const ui = useUi.getState();
+  const goal = manual.tool === 'goal';
+  const ros = draft ? toRosPose(draft) : null;
+  const send = async () => {
+    if (!draft) return;
+    const pose = { x: draft.x, y: draft.y, yaw: draft.yaw };
+    if (goal) await adapter.sendNavGoal?.(manual.robot, pose);
+    else await adapter.setInitialPose?.(manual.robot, pose);
+    ui.endManual();
+  };
+  return (
+    <div className="select-bar manual-bar anim-drop" data-tool={manual.tool}>
+      <span className="select-mode-tag">
+        {manual.robot} · {goal ? 'Nav2 goal' : 'Pose estimate'}
+      </span>
+      <span className="select-seq">
+        {drawing
+          ? goal
+            ? 'Press where the robot should drive to, drag toward its final heading, release.'
+            : 'Press where the robot really is, drag toward the way it faces, release.'
+          : ros
+            ? `x ${ros.x.toFixed(2)} · y ${ros.y.toFixed(2)} · ${Math.round((ros.yaw * 180) / Math.PI)}°`
+            : ''}
+      </span>
+      {!drawing && (
+        <button className="btn btn-xs" onClick={() => ui.setDevDrawing(true)}>
+          Redraw
+        </button>
+      )}
+      <button className="btn btn-xs" onClick={() => ui.endManual()}>
+        Cancel
+      </button>
+      {!drawing && draft && (
+        <button className="btn btn-xs btn-primary" onClick={send}>
+          {goal ? 'Send goal' : 'Set pose'}
+        </button>
+      )}
     </div>
   );
 }
@@ -127,12 +172,13 @@ export function GlobalMap() {
     if (scaleText.current) scaleText.current.textContent = `${metres} m`;
   }, []);
 
-  const devDrawing = useUi(s => s.devOpen && s.devDrawing);
+  const devDrawing = useUi(s => (s.devOpen || !!s.manual) && s.devDrawing);
+  const manual = useUi(s => s.manual);
   const drawStart = useRef<{ x: number; y: number } | null>(null);
   const justDrew = useRef(false);
   const camera = useCamera(rootRef, svgRef, map, onCamera, () => {
     const u = useUi.getState();
-    return u.devOpen && u.devDrawing;
+    return (u.devOpen || !!u.manual) && u.devDrawing;
   });
   useAmrAnimation(registry, camera.robotScale);
 
@@ -140,7 +186,8 @@ export function GlobalMap() {
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== 'Escape' || document.querySelector('.modal')) return;
       const u = useUi.getState();
-      if (u.devDrawing) u.setDevDrawing(false);
+      if (u.manual) u.endManual();
+      else if (u.devDrawing) u.setDevDrawing(false);
       else if (u.mapSelectMode) u.setMapSelectMode(false);
     };
     window.addEventListener('keydown', onKey);
@@ -150,7 +197,7 @@ export function GlobalMap() {
   // RViz-style pose tool: press sets the position, dragging sets the heading.
   const onPointerDown = (e: ReactPointerEvent) => {
     const u = useUi.getState();
-    if (!(u.devOpen && u.devDrawing) || e.button !== 0) return;
+    if (!((u.devOpen || u.manual) && u.devDrawing) || e.button !== 0) return;
     e.preventDefault();
     const p = camera.toWorld(e.clientX, e.clientY);
     drawStart.current = p;
@@ -249,7 +296,6 @@ export function GlobalMap() {
             <MapBase map={map} graph={graph} />
             <TaskRoutes graph={graph} />
             <AmrPaths registry={registry} />
-            <DraftRoute graph={graph} />
             <MapNodes map={map} />
             <AmrRobots registry={registry} />
             <DevLayer />
@@ -298,7 +344,8 @@ export function GlobalMap() {
 
       <Legend />
       {selectMode && <SelectBar />}
-      {devDrawing && (
+      {manual && <ManualBar />}
+      {devDrawing && !manual && (
         <div className="select-bar anim-drop">
           <span className="select-mode-tag">Draw pose</span>
           <span className="select-seq">Press where the robot should be, drag toward its heading, release.</span>

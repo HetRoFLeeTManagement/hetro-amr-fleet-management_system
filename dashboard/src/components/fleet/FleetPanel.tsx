@@ -1,4 +1,4 @@
-import { ChevronDown, OctagonX, Zap } from 'lucide-react';
+import { ChevronDown, Gauge, LocateFixed, MapPin, Navigation, OctagonX, Route, XCircle, Zap } from 'lucide-react';
 import { memo, useState } from 'react';
 import { TONE, effectiveStatus, nextStopNode, type Amr, type TopicSample } from '../../core/models';
 import { useFleet } from '../../state/fleetStore';
@@ -7,7 +7,14 @@ import { useUi } from '../../state/uiStore';
 import { useConfirm } from '../common/Confirm';
 import { StatusPill } from '../common/StatusPill';
 
-function BatteryGauge({ soc, charging }: { soc: number; charging: boolean }) {
+function BatteryGauge({ soc, charging, known = true }: { soc: number; charging: boolean; known?: boolean }) {
+  if (!known)
+    return (
+      <div className="batt unknown" title="No battery reading (robot stack off)">
+        <span className="batt-bar" />
+        <span className="batt-pct">—</span>
+      </div>
+    );
   const level = soc < 30 ? 'err' : soc < 50 ? 'warn' : 'ok';
   return (
     <div className={`batt${charging ? ' charging' : ''}`} title={`Battery ${soc.toFixed(1)}%${charging ? ' · charging' : ''}`}>
@@ -31,11 +38,18 @@ function Details({ amr, topics }: { amr: Amr; topics: TopicSample[] }) {
         <dt>Speed</dt>
         <dd>{Math.abs(amr.velocity.v).toFixed(2)} m/s</dd>
         <dt>Battery</dt>
-        <dd>{amr.battery.voltage.toFixed(2)} V</dd>
+        <dd>{amr.live && !amr.live.batteryKnown ? '—' : `${amr.battery.voltage.toFixed(2)} V`}</dd>
         <dt>Position</dt>
         <dd>
-          {amr.pose.x.toFixed(2)}, {(-amr.pose.y).toFixed(2)} m
+          {amr.pose.x.toFixed(2)}, {(-amr.pose.y).toFixed(2)} m · {Math.round((-amr.pose.yaw * 180) / Math.PI)}°
+          {amr.live && (amr.live.poseSource === 'dock' || amr.live.poseSource === 'last') && <span className="muted"> ({amr.live.poseSource === 'dock' ? 'dock' : 'last known'})</span>}
         </dd>
+        {amr.live && (
+          <>
+            <dt>Turn rate</dt>
+            <dd>{amr.velocity.w.toFixed(2)} rad/s</dd>
+          </>
+        )}
       </dl>
       <div className="topics-title">ROS topics</div>
       {topics.map(t => (
@@ -46,6 +60,33 @@ function Details({ amr, topics }: { amr: Amr; topics: TopicSample[] }) {
           <span className="t-val">{t.value}</span>
         </div>
       ))}
+    </div>
+  );
+}
+
+/** Live view: where the robot is on the RMF nav graph (node / lane), its route progress and speed. */
+function LiveStrip({ amr }: { amr: Amr }) {
+  const name = useNodeName();
+  const g = amr.live?.graph;
+  const path = amr.path;
+  const nodes = path ? path.points.filter(p => p.nodeId) : [];
+  const done = path ? path.points.slice(0, path.next).filter(p => p.nodeId).length : 0;
+  const where = !g ? null : g.at ? `At ${name(g.at)}` : g.from && g.to ? `${name(g.from)} → ${name(g.to)}` : g.from ? `Near ${name(g.from)}` : 'Off the graph';
+  return (
+    <div className="live-strip">
+      {where && (
+        <span className="live-chip" data-tone={g?.at ? 'ok' : 'info'} title="Position on the RMF nav graph">
+          <MapPin size={12} /> {where}
+        </span>
+      )}
+      {path && nodes.length > 0 && (
+        <span className="live-chip" data-tone="info" title="Nodes of the RMF route passed / total">
+          <Route size={12} /> node {Math.min(done, nodes.length)}/{nodes.length}
+        </span>
+      )}
+      <span className="live-chip" data-tone={Math.abs(amr.velocity.v) > 0.02 ? 'info' : 'idle'} title="Speed from /odom">
+        <Gauge size={12} /> {Math.abs(amr.velocity.v).toFixed(2)} m/s
+      </span>
     </div>
   );
 }
@@ -62,6 +103,62 @@ function useTaskLine(amr: Amr) {
     return `${task.label} · ${task.progress.visited}/${task.progress.total} stops${next ? ` · next ${name(next)}` : ''}`;
   }
   return amr.detail || '—';
+}
+
+/**
+ * RViz-style manual control under each robot: pose estimate (when localization is lost), a direct Nav2 goal,
+ * and cancelling Nav2 goals. Both poses are drawn on the map: press = position, drag = heading.
+ */
+function ManualControls({ amr }: { amr: Amr }) {
+  const adapter = useAdapter();
+  const confirm = useConfirm();
+  const manual = useUi(s => s.manual);
+  const startManual = useUi(s => s.startManual);
+  if (!adapter.sendNavGoal || !adapter.setInitialPose) return null;
+  const usable = !amr.live || amr.live.online;
+  const active = manual?.robot === amr.id ? manual.tool : null;
+  const goal = async () => {
+    if (amr.taskId) {
+      const ok = await confirm({
+        title: `Manual goal for ${amr.name}?`,
+        confirmLabel: 'Draw goal',
+        danger: true,
+        body: (
+          <>
+            <p className="modal-lead">{amr.name} is working on an RMF task.</p>
+            <p>A manual Nav2 goal replaces RMF's current command; RMF may send its own goal again. Cancel the task first for a clean manual test.</p>
+          </>
+        ),
+      });
+      if (!ok) return;
+    }
+    startManual(amr.id, 'goal');
+  };
+  return (
+    <div className="manual-row" onClick={e => e.stopPropagation()}>
+      <button
+        className={`btn btn-xs${active === 'pose' ? ' btn-primary' : ''}`}
+        disabled={!usable}
+        onClick={() => startManual(amr.id, 'pose')}
+        title="2D Pose Estimate: re-localize the robot (publishes /<robot>/initialpose). Draw it on the map."
+      >
+        <LocateFixed size={13} /> Set pose
+      </button>
+      <button
+        className={`btn btn-xs${active === 'goal' ? ' btn-primary' : ''}`}
+        disabled={!usable}
+        onClick={goal}
+        title="2D Goal Pose: send a Nav2 goal directly, bypassing RMF (publishes /<robot>/goal_pose). Draw it on the map."
+      >
+        <Navigation size={13} /> Nav goal
+      </button>
+      {adapter.cancelNavGoal && (
+        <button className="btn btn-xs" disabled={!usable} onClick={() => adapter.cancelNavGoal!(amr.id)} title="Cancel all Nav2 goals of this robot">
+          <XCircle size={13} /> Cancel goal
+        </button>
+      )}
+    </div>
+  );
 }
 
 const RobotCard = memo(function RobotCard({ id }: { id: string }) {
@@ -102,7 +199,7 @@ const RobotCard = memo(function RobotCard({ id }: { id: string }) {
 
   return (
     <article
-      className={`robot${selected ? ' selected' : ''}${status === 'ESTOP' ? ' is-estop' : ''}`}
+      className={`robot${selected ? ' selected' : ''}${status === 'ESTOP' ? ' is-estop' : ''}${amr.live && !amr.live.online ? ' is-offline' : ''}`}
       data-tone={TONE[status]}
       style={{ ['--amr' as string]: amr.color }}
       onClick={e => {
@@ -118,20 +215,25 @@ const RobotCard = memo(function RobotCard({ id }: { id: string }) {
       <div className="robot-task" title={taskLine}>
         {taskLine}
       </div>
+      {amr.live?.online && <LiveStrip amr={amr} />}
       <div className="robot-bottom">
-        <BatteryGauge soc={amr.battery.soc} charging={amr.battery.charging} />
+        <BatteryGauge soc={amr.battery.soc} charging={amr.battery.charging} known={!amr.live || amr.live.batteryKnown} />
+        {adapter.capabilities.estop !== false && (
         <button
           className={`btn-estop${amr.estop.self ? ' is-release' : ''}`}
+          disabled={!!amr.live && !amr.live.online && !amr.estop.self}
           onClick={onEstop}
           title={amr.estop.self ? `Release E-STOP on ${amr.name}` : `Emergency stop ${amr.name} only`}
         >
           <OctagonX size={13} />
           {amr.estop.self ? 'Release' : 'E-STOP'}
         </button>
+        )}
         <button className="icon-btn more" aria-expanded={open} aria-label={`${open ? 'Hide' : 'Show'} details for ${amr.name}`} onClick={() => setOpen(o => !o)}>
           <ChevronDown size={16} />
         </button>
       </div>
+      <ManualControls amr={amr} />
       {open && <Details amr={amr} topics={amr.topics} />}
     </article>
   );

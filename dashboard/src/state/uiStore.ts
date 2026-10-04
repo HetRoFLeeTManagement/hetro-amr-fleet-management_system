@@ -2,20 +2,40 @@ import { create } from 'zustand';
 import type { Pose } from '../core/models';
 
 export type DevTool = 'goal' | 'pose';
+export type ComposeMode = 'single' | 'multi' | 'demo';
 /** A pose being composed in the Developer panel (dashboard frame). `src` says who set it last. */
 export type DevDraft = Pose & { src: 'map' | 'form' };
 
 interface UiState {
   selected: string[];
   draft: string[];
+  /** Task composer: one task for one place, one task per selected place, or the wms_v2.py demo list. */
+  composeMode: ComposeMode;
+  setComposeMode(mode: ComposeMode): void;
+  /** Right panel tab: task cards or the RMF activity feed. */
+  tasksView: 'tasks' | 'allocation' | 'activity';
+  setTasksView(v: 'tasks' | 'allocation' | 'activity'): void;
   mapSelectMode: boolean;
   composerOpen: boolean;
   devOpen: boolean;
   setDevOpen(on: boolean): void;
+  /** Right panel shows System (robot stacks + RMF processes) instead of tasks. */
+  systemOpen: boolean;
+  setSystemOpen(on: boolean): void;
+  /** Fleet control window (robot stacks via Fleet_Zenoh.sh + Open-RMF). */
+  fleetDialog: boolean;
+  setFleetDialog(open: boolean): void;
+  /** Developer view: live terminals of every process. */
+  terminalsOpen: boolean;
+  setTerminalsOpen(open: boolean): void;
   devRobot: string | null;
   devTool: DevTool;
   devDrawing: boolean;
   devDraft: DevDraft | null;
+  /** Manual pose estimate / Nav2 goal started from a robot card (works without the Developer panel). */
+  manual: { robot: string; tool: DevTool } | null;
+  startManual(robot: string, tool: DevTool): void;
+  endManual(): void;
   setDevRobot(id: string): void;
   setDevTool(tool: DevTool): void;
   setDevDrawing(on: boolean): void;
@@ -39,14 +59,34 @@ interface UiState {
 export const useUi = create<UiState>(set => ({
   selected: [],
   draft: [],
+  composeMode: 'single',
+  setComposeMode: mode =>
+    set(s => ({
+      composeMode: mode,
+      draft: mode === 'single' ? s.draft.slice(-1) : mode === 'demo' ? [] : s.draft,
+      mapSelectMode: mode === 'demo' ? false : s.mapSelectMode,
+    })),
+  tasksView: 'tasks',
+  setTasksView: v => set({ tasksView: v }),
   mapSelectMode: false,
   composerOpen: false,
   devOpen: false,
-  setDevOpen: on => set(on ? { devOpen: true, composerOpen: false, mapSelectMode: false, draft: [] } : { devOpen: false, devDrawing: false, devDraft: null }),
+  setDevOpen: on =>
+    set(on ? { devOpen: true, systemOpen: false, composerOpen: false, mapSelectMode: false, draft: [] } : { devOpen: false, devDrawing: false, devDraft: null }),
+  systemOpen: false,
+  fleetDialog: false,
+  setFleetDialog: open => set({ fleetDialog: open }),
+  terminalsOpen: false,
+  setTerminalsOpen: open => set({ terminalsOpen: open }),
+  setSystemOpen: on =>
+    set(on ? { systemOpen: true, devOpen: false, devDrawing: false, devDraft: null, composerOpen: false, mapSelectMode: false } : { systemOpen: false }),
   devRobot: null,
   devTool: 'goal',
   devDrawing: false,
   devDraft: null,
+  manual: null,
+  startManual: (robot, tool) => set({ manual: { robot, tool }, devRobot: robot, devTool: tool, devDraft: null, devDrawing: true, mapSelectMode: false }),
+  endManual: () => set({ manual: null, devDraft: null, devDrawing: false }),
   setDevRobot: id => set({ devRobot: id, devDraft: null, devDrawing: false }),
   setDevTool: tool => set({ devTool: tool }),
   setDevDrawing: on => set({ devDrawing: on }),
@@ -58,7 +98,11 @@ export const useUi = create<UiState>(set => ({
     set(s => ({ selected: s.selected.includes(id) ? s.selected.filter(x => x !== id) : [...s.selected, id] })),
   setSelected: ids => set({ selected: ids }),
   toggleDraftNode: id =>
-    set(s => ({ draft: s.draft.includes(id) ? s.draft.filter(x => x !== id) : [...s.draft, id] })),
+    set(s =>
+      s.composeMode === 'single'
+        ? { draft: s.draft[0] === id ? [] : [id] } // single location: picking another one replaces it
+        : { draft: s.draft.includes(id) ? s.draft.filter(x => x !== id) : [...s.draft, id] },
+    ),
   moveDraft: (i, delta) =>
     set(s => {
       const j = i + delta;

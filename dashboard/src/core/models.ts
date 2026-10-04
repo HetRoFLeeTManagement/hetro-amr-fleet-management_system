@@ -51,6 +51,12 @@ export interface AmrPath { points: PathPoint[]; next: number; purpose: PathPurpo
 export interface EstopState { self: boolean; fleet: boolean }
 
 export const AmrStatus = {
+  /** Live view only: robot stack is off (no odom/scan arriving). */
+  OFFLINE: 'OFFLINE',
+  /** Live view only: Fleet_Zenoh.sh is bringing the stack up. */
+  STARTING: 'STARTING',
+  /** Live view only: stack up and the robot is driving (outside an RMF task). */
+  MOVING: 'MOVING',
   IDLE: 'IDLE',
   BIDDING: 'BIDDING',
   DISPATCHED: 'DISPATCHED',
@@ -72,6 +78,8 @@ export interface Amr {
   color: string;
   homeNodeId: string;
   pose: Pose;
+  /** Wall-clock time (ms) the robot was at `pose` (live robots: its TF stamp); lets the map replay real timing. */
+  poseStamp?: number;
   velocity: { v: number; w: number };
   battery: Battery;
   status: AmrStatus;
@@ -84,6 +92,23 @@ export interface Amr {
   control: 'rmf' | 'manual';
   /** Active manual Nav2 goal (dashboard frame), if any. */
   navGoal: Pose | null;
+  /** Live robot telemetry (robot topics, not RMF); absent in the simulator. */
+  live?: AmrLive;
+}
+
+export interface AmrLive {
+  online: boolean;
+  /** Seconds since any topic of this robot arrived (null = never in this session). */
+  lastSeenS: number | null;
+  /** AMCL localization: 0-100 % confidence from the pose covariance, σ in m / rad. score null = still at the
+   *  initial pose (AMCL updates only after the robot moves ~10 cm). */
+  localization: { score: number | null; sxy: number; syaw: number } | null;
+  poseSource: 'tf' | 'amcl_pose' | 'dock' | 'last';
+  batteryKnown: boolean;
+  /** Startup stage text while Fleet_Zenoh.sh runs, e.g. "Nav2". */
+  stage: string | null;
+  /** Position on the RMF nav graph: the node it is at, or the lane it is on (from → to). */
+  graph: { at: string | null; from: string | null; to: string | null } | null;
 }
 
 export interface Fleet { name: string; label: string; robots: string[] }
@@ -111,7 +136,9 @@ export interface Task {
   id: string;
   label: string;
   type: 'patrol';
-  origin: 'operator' | 'demo';
+  /** operator = made in the dashboard, demo = a wms_v2.py demo task, external = another WMS client
+   *  (e.g. wms_v2.py run from a terminal), system = the robot's own task (e.g. back to its charger). */
+  origin: 'operator' | 'demo' | 'external' | 'system';
   nodeIds: string[];
   status: TaskStatus;
   createdAt: number;
@@ -123,6 +150,35 @@ export interface Task {
   progress: { visited: number; total: number };
   paused: boolean;
   note: string;
+  /** Live RMF details (absent in the simulator). */
+  rmf?: TaskRmf;
+}
+
+export interface TaskTimelineEvent {
+  at: number;
+  /** generated · submitted · accepted · rejected · auction · bid · awarded · dispatched · robot_queued · executing · completed · failed · canceled … */
+  stage: string;
+  text: string;
+}
+
+export interface TaskRmf {
+  taskId: string | null;
+  requestId: string | null;
+  requester: string | null;
+  category: string;
+  /** RMF place names as requested (e.g. ["3"], ["PIKACHU"]). */
+  places: string[];
+  timeline: TaskTimelineEvent[];
+  /** Movement legs of the assigned robot, node by node. */
+  legs: { target: string; nodeId: string | null; status: string }[];
+  /** Robots this task is currently waiting on (traffic negotiation). */
+  waiting: string[] | null;
+  estimateMs: number | null;
+  /** First time each stage was reached (ms since epoch). */
+  times: Record<string, number>;
+  bidWindowS: number | null;
+  /** Node-by-node progress of the executing robot along the route RMF planned. */
+  route: { done: number; total: number; robot: string } | null;
 }
 
 export interface FleetState {
@@ -135,7 +191,12 @@ export interface FleetState {
 export type EventLevel = 'info' | 'ok' | 'warn' | 'err';
 export interface FleetEvent { level: EventLevel; message: string; at: number }
 
-export interface TaskSpec { type: 'patrol'; nodeIds: string[] }
+export interface TaskSpec {
+  type: 'patrol';
+  nodeIds: string[];
+  /** wms_v2.py-style request prefix (task1, task2 …); the live adapter builds `wms_<prefix>_<uuid8>` from it. */
+  prefix?: string;
+}
 
 export const TASK_STAGES: { status: TaskStatus; label: string; short: string }[] = [
   { status: TaskStatus.CREATED, label: 'Task created', short: 'Created' },
@@ -159,7 +220,10 @@ export type Tone = 'ok' | 'info' | 'warn' | 'err' | 'idle';
 export type DisplayStatus = AmrStatus | TaskStatus | 'PAUSED';
 
 export const TONE: Record<DisplayStatus, Tone> = {
-  IDLE: 'idle',
+  OFFLINE: 'idle',
+  STARTING: 'warn',
+  MOVING: 'info',
+  IDLE: 'ok',
   BIDDING: 'warn',
   DISPATCHED: 'info',
   EXECUTING: 'info',
@@ -179,6 +243,9 @@ export const TONE: Record<DisplayStatus, Tone> = {
 };
 
 const LABELS: Partial<Record<DisplayStatus, string>> = {
+  OFFLINE: 'Offline',
+  STARTING: 'Starting',
+  MOVING: 'Moving',
   IDLE: 'Idle',
   BIDDING: 'Bidding',
   DISPATCHED: 'Dispatched',
@@ -210,7 +277,7 @@ export function nextStopNode(a: Amr): string | null {
 }
 
 export const nodeLabel = (n: Pick<MapNode, 'name' | 'kind'>) =>
-  n.kind === 'dock' ? n.name.replace(/_dock$/, ' dock') : /^\d+$/.test(n.name) ? `WP ${n.name}` : n.name;
+  n.kind === 'dock' ? n.name.replace(/_dock$/, ' dock') : /^\d+$/.test(n.name) ? `WP ${n.name}` : n.name || 'junction';
 
 /** ROS map frame (y up, yaw CCW) ↔ dashboard frame (y down). The same transform is its own inverse. */
 export const toRosPose = (p: Pose): Pose => ({ x: p.x, y: -p.y, yaw: -p.yaw });

@@ -36,7 +36,7 @@ export const fleetSink: FleetSink = {
     useFleet.setState(s => {
       const amrs = { ...s.amrs };
       for (const a of list) {
-        pushPose(a.id, a.pose, now);
+        pushPose(a.id, a.pose, now, a.poseStamp);
         amrs[a.id] = a;
       }
       const amrIds = Object.keys(amrs).sort();

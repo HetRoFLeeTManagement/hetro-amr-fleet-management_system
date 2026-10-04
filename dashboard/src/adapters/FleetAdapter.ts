@@ -16,10 +16,15 @@ export interface FleetSink {
  * flips y and negates yaw before calling the sink.
  */
 export interface FleetAdapter {
-  readonly capabilities: { demoTraffic?: boolean; devTools?: boolean };
+  /** estop: false hides the E-STOP buttons (no stop path wired up for this backend). */
+  readonly capabilities: { demoTraffic?: boolean; devTools?: boolean; estop?: boolean };
   connect(sink: FleetSink): void;
   disconnect(): void;
   submitTask(spec: TaskSpec): string | Promise<string>;
+  /** Several independent tasks in one go (one RMF request each, like wms_v2.py). Returns their ids. */
+  submitTasks?(specs: TaskSpec[], origin: 'operator' | 'demo'): Promise<string[]>;
+  /** Cancels one task. */
+  cancelTask?(taskId: string): void | Promise<void>;
   estop(amrId: string): void | Promise<void>;
   releaseEstop(amrId: string): void | Promise<void>;
   estopAll(): void | Promise<void>;

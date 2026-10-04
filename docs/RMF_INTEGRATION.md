@@ -1,5 +1,7 @@
 # Connecting the dashboard to the live fleet
 
+> **Status (branch `feature/system-control`):** this plan is implemented — see the main [README](../README.md) §3–§4 for how the live dashboard connects to the robots and RMF.
+
 The dashboard talks to a backend only through `FleetAdapter` (`dashboard/src/adapters/FleetAdapter.ts`).
 Today that is the simulator. This guide describes the live adapter: what to run on the fleet side,
 which topics feed which part of the UI, and how operator commands map to RMF and Nav2.

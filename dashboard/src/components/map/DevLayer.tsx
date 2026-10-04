@@ -37,6 +37,7 @@ export const DevLayer = memo(function DevLayer() {
   const colors = useFleet(useShallow(s => s.amrIds.map(id => s.amrs[id].color)));
   const goals = ids.flatMap((id, i) => (navGoals[i] ? [{ id, color: colors[i], goal: navGoals[i]! }] : []));
   const devOpen = useUi(s => s.devOpen);
+  const manual = useUi(s => s.manual);
   const draft = useUi(s => s.devDraft);
   const tool = useUi(s => s.devTool);
   return (
@@ -44,8 +45,12 @@ export const DevLayer = memo(function DevLayer() {
       {goals.map(g => (
         <PoseArrow key={g.id} pose={g.goal} className="manual-goal" color={g.color} label={`${g.id} goal`} />
       ))}
-      {devOpen && draft && (
-        <PoseArrow pose={draft} className={tool === 'goal' ? 'draft-goal' : 'draft-pose'} label={tool === 'goal' ? 'Nav goal' : 'Pose estimate'} />
+      {(devOpen || manual) && draft && (
+        <PoseArrow
+          pose={draft}
+          className={tool === 'goal' ? 'draft-goal' : 'draft-pose'}
+          label={`${manual ? `${manual.robot} · ` : ''}${tool === 'goal' ? 'Nav goal' : 'Pose estimate'}`}
+        />
       )}
     </g>
   );

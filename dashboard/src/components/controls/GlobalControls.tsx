@@ -84,6 +84,7 @@ export function GlobalActions() {
       <button className="btn btn-ghost" onClick={sendHome} title="Send every robot to its dock">
         <House size={16} /> All to docks
       </button>
+      {adapter.capabilities.estop !== false && (
       <button
         className={`btn-estop-global${fleet.estop ? ' is-release' : ''}`}
         onClick={globalEstop}
@@ -92,6 +93,7 @@ export function GlobalActions() {
         <OctagonX size={18} />
         {fleet.estop ? 'Release E-STOP' : 'Global E-STOP'}
       </button>
+      )}
     </div>
   );
 }

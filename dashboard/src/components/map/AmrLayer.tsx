@@ -1,6 +1,6 @@
 import { memo, useCallback, useEffect, useMemo, useRef, type RefObject } from 'react';
 import { polylineLength } from '../../core/graph';
-import { TONE, effectiveStatus, type PathPoint } from '../../core/models';
+import { TONE, effectiveStatus, type Amr, type PathPoint } from '../../core/models';
 import { useFleet } from '../../state/fleetStore';
 import { useAmr } from '../../state/hooks';
 import { interpolatedPose } from '../../state/motion';
@@ -127,6 +127,13 @@ const AmrPathView = memo(function AmrPathView({ id, registry }: { id: string; re
       <polyline className="path-todo" ref={setTodo} />
       <polyline className="path-reveal" ref={revealRef} points={toPoints(path.points)} />
       <circle className="path-goal" cx={goal.x} cy={goal.y} r={0.16} />
+      <g className="path-nodes">
+        {path.points.map((p, i) =>
+          p.nodeId && p.stop === undefined && i > 0 ? (
+            <circle key={i} className={`path-node${i < path.next ? ' visited' : i === path.next ? ' next' : ''}`} cx={p.x} cy={p.y} r={0.09} />
+          ) : null,
+        )}
+      </g>
       <g className="path-stops">
         {stops.map(({ p, index }) => (
           <g key={index} className={`path-stop${index < path.next ? ' visited' : ''}`} transform={`translate(${p.x} ${p.y})`}>
@@ -158,7 +165,7 @@ const AmrGlyph = memo(function AmrGlyph({ id, registry }: { id: string; registry
   const status = effectiveStatus(amr);
   return (
     <g
-      className={`amr${selected ? ' selected' : ''}${anySelected && !selected ? ' dim' : ''}${status === 'ESTOP' ? ' estop' : ''}${amr.status === 'CHARGING' && !amr.path ? ' docked' : ''}`}
+      className={`amr${selected ? ' selected' : ''}${anySelected && !selected ? ' dim' : ''}${status === 'ESTOP' ? ' estop' : ''}${amr.status === 'CHARGING' && !amr.path ? ' docked' : ''}${liveClass(amr.live, status)}`}
       data-amr={id}
       data-tone={TONE[status]}
       style={{ ['--amr' as string]: amr.color }}
@@ -171,6 +178,11 @@ const AmrGlyph = memo(function AmrGlyph({ id, registry }: { id: string; registry
           <path className="amr-heading" d="M0.16 0 L0.03 -0.09 L0.03 0.09 Z" />
         </g>
         <circle className="amr-status" cx={0.15} cy={-0.15} r={0.06} />
+        {amr.live && (
+          <title>
+            {`${amr.name} · ${amr.live.online ? `online · ${Math.abs(amr.velocity.v).toFixed(2)} m/s` : amr.status === 'STARTING' ? `starting (${amr.live.stage})` : 'offline (at dock)'}$`}
+          </title>
+        )}
         <g className="amr-tag" transform="translate(0 -0.36)">
           <rect className="amr-label-bg" x={-(amr.name.length * 0.052 + 0.1)} y={-0.12} width={amr.name.length * 0.104 + 0.2} height={0.24} rx={0.12} />
           <text className="amr-label">{amr.name}</text>
@@ -179,6 +191,13 @@ const AmrGlyph = memo(function AmrGlyph({ id, registry }: { id: string; registry
     </g>
   );
 });
+
+/** Live view: grey ghost at the dock while the stack is off, pulsing while it starts, lit up once online. */
+function liveClass(live: Amr['live'], status: string) {
+  if (!live) return '';
+  if (live.online) return ` online${status === 'MOVING' ? ' moving' : ''}`;
+  return status === 'STARTING' ? ' starting' : ' offline';
+}
 
 export function AmrPaths({ registry }: { registry: AmrRegistry }) {
   const ids = useFleet(s => s.amrIds);

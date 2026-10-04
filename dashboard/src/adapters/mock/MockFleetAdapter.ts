@@ -31,13 +31,13 @@ const DWELL = 1.5;
 /** Site manifest; lists the map and nav graph files in the same folder. See public/site/README.md. */
 const SITE_DIR = '/site/';
 
-const FLEETS: Fleet[] = [
+export const FLEETS: Fleet[] = [
   { name: 'limo_fleet', label: 'Limo', robots: ['limo1', 'limo2'] },
   { name: 'hiwonder_fleet', label: 'Hiwonder', robots: ['hiwonder1', 'hiwonder2'] },
   { name: 'turtlebot_fleet', label: 'TurtleBot', robots: ['turtlebot1'] },
 ];
 
-interface RobotSpec {
+export interface RobotSpec {
   id: string;
   fleet: string;
   model: string;
@@ -54,7 +54,7 @@ interface RobotSpec {
 }
 
 // Values from FLEET_README.md and the fleet configs (speeds = RMF limits, docks = map yaw).
-const ROBOTS: RobotSpec[] = [
+export const ROBOTS: RobotSpec[] = [
   { id: 'limo1', fleet: 'limo_fleet', model: 'AgileX Limo Pro', color: '#0d9488', soc: 84, vMax: 0.25, wMax: 0.8, dockYawDeg: 180, charger: 'limo1_dock',
     battery: { topic: '/limo1/status', type: 'limo_msgs/LimoStatus', vEmpty: 9.9, vFull: 12.6 }, baseFrame: 'limo1_base_link' },
   { id: 'limo2', fleet: 'limo_fleet', model: 'AgileX Limo Pro', color: '#0284c7', soc: 71, vMax: 0.25, wMax: 0.8, dockYawDeg: 180, charger: 'limo2_dock',
@@ -110,6 +110,21 @@ const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
 const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
 const dist = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.y - b.y);
 const ACCEL = 0.4;
+
+/** The site shipped in public/site/: map image + RMF nav graph, docks assigned to their robots. */
+export async function loadSite(): Promise<SiteMap> {
+  const get = async (file: string) => {
+    const res = await fetch(SITE_DIR + file);
+    if (!res.ok) throw new Error(`${SITE_DIR}${file}: HTTP ${res.status}`);
+    return res;
+  };
+  const manifest = (await (await get('site.json')).json()) as { name: string; graph: string; map: string };
+  const [graphText, metaText] = await Promise.all([get(manifest.graph).then(r => r.text()), get(manifest.map).then(r => r.text())]);
+  const meta = loadYaml(metaText) as MapYaml & { image: string };
+  const image = await get(meta.image).then(r => r.arrayBuffer());
+  const graph = loadYaml(graphText) as RmfNavGraph;
+  return buildSite(manifest.name, graph, Object.fromEntries(ROBOTS.map(r => [r.id, r.charger])), occupancyFromPgm(image, meta));
+}
 
 /**
  * Deterministic in-browser simulation of the CAAR Lab fleet on the real map and nav graph.
@@ -169,18 +184,8 @@ export class MockFleetAdapter implements FleetAdapter {
     this.sink?.setFleet({ connection: { source: 'mock', status: 'disconnected', detail: 'Simulator stopped' } });
   }
 
-  private async loadSite(): Promise<SiteMap> {
-    const get = async (file: string) => {
-      const res = await fetch(SITE_DIR + file);
-      if (!res.ok) throw new Error(`${SITE_DIR}${file}: HTTP ${res.status}`);
-      return res;
-    };
-    const manifest = (await (await get('site.json')).json()) as { name: string; graph: string; map: string };
-    const [graphText, metaText] = await Promise.all([get(manifest.graph).then(r => r.text()), get(manifest.map).then(r => r.text())]);
-    const meta = loadYaml(metaText) as MapYaml & { image: string };
-    const image = await get(meta.image).then(r => r.arrayBuffer());
-    const graph = loadYaml(graphText) as RmfNavGraph;
-    return buildSite(manifest.name, graph, Object.fromEntries(ROBOTS.map(r => [r.id, r.charger])), occupancyFromPgm(image, meta));
+  private loadSite(): Promise<SiteMap> {
+    return loadSite();
   }
 
   private start(site: SiteMap) {
@@ -214,6 +219,10 @@ export class MockFleetAdapter implements FleetAdapter {
   }
 
   // ── Commands ────────────────────────────────────────────────────────────
+
+  submitTasks(specs: TaskSpec[], origin: 'operator' | 'demo'): Promise<string[]> {
+    return Promise.resolve(specs.map(spec => this.submitTask(spec, origin)));
+  }
 
   submitTask(spec: TaskSpec, origin: Task['origin'] = 'operator'): string {
     if (!this.graph) throw new Error('Site not loaded yet');

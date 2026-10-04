@@ -159,8 +159,3 @@ const TaskRoute = memo(function TaskRoute(props: { graph: Graph; nodeIds: string
   );
 });
 
-export function DraftRoute({ graph }: { graph: Graph }) {
-  const draft = useUi(s => s.draft);
-  const pts = useMemo(() => (draft.length > 1 ? routePoints(graph, draft) : null), [graph, draft]);
-  return <g className="layer-draft">{pts && <polyline className="draft-route" points={toPoints(pts)} />}</g>;
-}

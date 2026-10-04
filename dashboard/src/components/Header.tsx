@@ -4,6 +4,9 @@ import { useFleet } from '../state/fleetStore';
 import { useActiveTasks, useAdapter, useAmrList } from '../state/hooks';
 import { GlobalActions } from './controls/GlobalControls';
 import { useUi } from '../state/uiStore';
+import { Loader2, Play, Power } from 'lucide-react';
+import { useSystem } from '../state/systemStore';
+import { isDemo, setDemo } from '../adapters';
 
 function Clock() {
   const [now, setNow] = useState(() => new Date());
@@ -31,12 +34,15 @@ export function Header() {
   const active = useActiveTasks();
 
   const statuses = amrs.map(effectiveStatus);
-  const working = statuses.filter(s => s === AmrStatus.EXECUTING || s === AmrStatus.DISPATCHED).length;
+  const working = statuses.filter(s => s === AmrStatus.EXECUTING || s === AmrStatus.DISPATCHED || s === AmrStatus.MOVING).length;
   const auctions = active.filter(t => t.status === TaskStatus.ALLOCATING || t.status === TaskStatus.BIDDING).length;
-  const avgSoc = amrs.length ? amrs.reduce((sum, a) => sum + a.battery.soc, 0) / amrs.length : 0;
+  // Live view: offline robots have no battery reading and are not "ready".
+  const online = amrs.filter(a => !a.live || a.live.online);
+  const withBattery = amrs.filter(a => !a.live || a.live.batteryKnown);
+  const avgSoc = withBattery.length ? withBattery.reduce((sum, a) => sum + a.battery.soc, 0) / withBattery.length : 0;
 
   const selfStopped = amrs.filter(a => a.estop.self).length;
-  const lowBattery = amrs.filter(a => a.battery.soc < 30).length;
+  const lowBattery = withBattery.filter(a => a.battery.soc < 30).length;
   const queued = active.filter(t => t.status === TaskStatus.QUEUED).length;
   let sys: { tone: Tone; text: string; detail: string };
   if (fleet.connection.status === 'connecting') sys = { tone: 'warn', text: 'Connecting', detail: fleet.connection.detail };
@@ -68,16 +74,16 @@ export function Header() {
       </div>
 
       <div className="stats">
-        <Stat label="Robots ready" value={`${amrs.filter(a => !isStopped(a)).length}/${amrs.length}`} />
-        <Stat label="Working" value={String(working)} />
+        <Stat label={amrs.some(a => a.live) ? 'Robots online' : 'Robots ready'} value={`${online.filter(a => !isStopped(a)).length}/${amrs.length}`} tone={amrs.some(a => a.live) && online.length ? 'ok' : undefined} />
+        <Stat label={amrs.some(a => a.live) ? 'Moving' : 'Working'} value={String(working)} />
         <Stat label="Active tasks" value={String(active.length)} />
         <Stat label="In auction" value={String(auctions)} tone={auctions ? 'warn' : undefined} />
-        <Stat label="Avg battery" value={`${Math.round(avgSoc)}%`} tone={avgSoc < 40 ? 'warn' : undefined} />
+        <Stat label="Avg battery" value={withBattery.length ? `${Math.round(avgSoc)}%` : '—'} tone={withBattery.length && avgSoc < 40 ? 'warn' : undefined} />
       </div>
 
       <div className="hdr-right">
         <div className="src" title={fleet.connection.detail}>
-          <span className="src-name">{fleet.connection.source === 'mock' ? 'Simulated data' : fleet.connection.source}</span>
+          <span className="src-name">{fleet.connection.source === 'mock' ? 'Simulated data' : fleet.connection.source === 'live' ? 'Live fleet' : fleet.connection.source}</span>
           {adapter.capabilities.demoTraffic && adapter.setDemoTraffic && (
             <label className="switch" title="Automatically generate patrol tasks">
               <input type="checkbox" checked={fleet.demoTraffic} onChange={e => adapter.setDemoTraffic!(e.target.checked)} />
@@ -86,8 +92,13 @@ export function Header() {
             </label>
           )}
         </div>
+        <button className={`btn btn-sm ${isDemo() ? 'btn-primary' : 'btn-ghost'}`} onClick={() => setDemo(!isDemo())} title={isDemo() ? 'Leave the simulator' : 'Try the dashboard on a simulated fleet'}>
+          {isDemo() ? 'Exit demo' : 'Demo'}
+        </button>
+        {!isDemo() && <FleetControl />}
         <Clock />
-        {adapter.capabilities.devTools && <DevToggle />}
+        <SystemToggle />
+        {adapter.capabilities.devTools ? <DevToggle /> : <TerminalsToggle />}
         <GlobalActions />
       </div>
     </header>
@@ -99,6 +110,83 @@ function DevToggle() {
   const setDevOpen = useUi(s => s.setDevOpen);
   return (
     <button className={`btn ${devOpen ? 'btn-primary' : 'btn-ghost'}`} onClick={() => setDevOpen(!devOpen)} title="Manual Nav2 goal and pose estimate per robot">
+      Developer
+    </button>
+  );
+}
+
+function SystemToggle() {
+  const open = useUi(s => s.systemOpen);
+  const setOpen = useUi(s => s.setSystemOpen);
+  return (
+    <button className={`btn ${open ? 'btn-primary' : 'btn-ghost'}`} onClick={() => setOpen(!open)} title="Start and stop the robot stacks and Open-RMF">
+      System
+    </button>
+  );
+}
+
+/**
+ * One control for starting and stopping the fleet: its label follows the state (Start fleet → Starting… →
+ * Fleet 4/5 on → Stopping…) and it always opens the same Fleet control window.
+ */
+function FleetControl() {
+  const setFleetDialog = useUi(s => s.setFleetDialog);
+  const connect = useSystem(s => s.connect);
+  useEffect(() => connect(), [connect]);
+  const telemetry = useSystem(s => s.telemetry);
+  const snap = useSystem(s => s.snap);
+  const link = useSystem(s => s.link);
+  const total = Object.keys(telemetry?.robots ?? snap?.robots ?? {}).length || 5;
+  const on = Object.values(telemetry?.robots ?? {}).filter(r => r.online).length;
+  const fms = Object.values(snap?.fms ?? {});
+  const rmfOn = fms.filter(p => p.running).length;
+  const job = snap?.job && !snap.job.endedAt && snap.job.action !== 'status' ? snap.job : null;
+
+  let cls = 'btn-start-fleet';
+  let content = (
+    <>
+      <Play size={15} /> Start fleet
+    </>
+  );
+  if (job) {
+    cls = 'btn-fleet-busy';
+    content = (
+      <>
+        <Loader2 size={15} className="spin" /> {job.action === 'start' ? 'Starting' : 'Stopping'} {job.robots.length} robot{job.robots.length === 1 ? '' : 's'}…
+      </>
+    );
+  } else if (on > 0) {
+    cls = 'btn-fleet-on';
+    content = (
+      <>
+        <Power size={15} /> Fleet {on}/{total} on
+      </>
+    );
+  }
+  return (
+    <div className="fleet-btns">
+      <button
+        className={`btn ${cls}`}
+        disabled={link === 'down' && !on}
+        onClick={() => setFleetDialog(true)}
+        title={on ? 'Robots are running — open Fleet control to start more or stop them' : 'Choose robots and bring their stacks up'}
+      >
+        {content}
+      </button>
+      {(telemetry || snap) && (
+        <span className="pill rmf-chip" data-tone={rmfOn === fms.length && rmfOn ? 'ok' : rmfOn ? 'warn' : 'idle'} title={fms.map(p => `${p.label}: ${p.running ? 'running' : 'stopped'}`).join('\n')}>
+          RMF {rmfOn ? `${rmfOn}/${fms.length}` : 'off'}
+        </span>
+      )}
+    </div>
+  );
+}
+
+/** Live fleet: the developer section is the live terminals of every process. */
+function TerminalsToggle() {
+  const setOpen = useUi(s => s.setTerminalsOpen);
+  return (
+    <button className="btn btn-ghost" onClick={() => setOpen(true)} title="Live terminal output of every process: robot bringup, Nav2, routers, RMF, launcher">
       Developer
     </button>
   );
