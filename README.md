@@ -122,7 +122,8 @@ the laptop router port 7447 = *Zenoh linked*.
 ## 4. How it connects to Open-RMF (FMS)
 
 RMF runs on the laptop: `rmf_traffic_schedule`, `rmf_task_dispatcher`, and one EasyFullControl fleet
-adapter per fleet (`limo_fleet`, `hiwonder_fleet`, `turtlebot_fleet`, packages in `~/ros2_fleet/src`).
+adapter per fleet (`limo_fleet`, `hiwonder_fleet`, `turtlebot_fleet`, packages in `~/ros2_fleet/src`, versioned
+here in [`fleet_adapters/`](fleet_adapters/README.md)).
 The dashboard starts them in that order; **an adapter is started only for fleets with a robot online**, and
 when robots of a fleet come up while RMF runs, that fleet's adapter is started automatically (an adapter
 registers only the robots that are up when it starts).
@@ -222,7 +223,7 @@ the real fleet and RMF and adds the operating tools.
 | Cancel / All to docks / E-STOP | simulator only | real: RMF cancel, finishing request, **software E-STOP via RMF interrupt + commission + Nav2 cancel** |
 | Manual control | Developer panel (simulator) | per robot **Set pose / Nav goal / Cancel goal** on the live robots |
 | Debugging | — | **Developer terminals**: every process's live output, robots over SSH |
-| Fleet scripts | outside the repo | copied into `fleet/` (see below) |
+| Fleet scripts, RMF fleet adapters | outside the repo | copied into `fleet/` and `fleet_adapters/` (see below) |
 
 Also fixed on the way (found on the live fleet): only the limo fleet bidding because the hiwonder adapter was
 never started; requests lost when > 10 are sent at once; the auction rule (earliest finish, not lowest cost);
@@ -262,6 +263,10 @@ initial pose; header overlap; the robots' return-to-dock path not shown.
 │   │   ├── rmf_watchdog.py       Hiwonder/TurtleBot: halts the robot if the fleet adapter heartbeat stops
 │   │   └── rmf_watchdog_limo.py  Limo version
 │   └── wms/wms_v2.py             the WMS task generator (17 demo patrols) the dashboard reproduces
+├── fleet_adapters/               the Open-RMF fleet adapter packages (copies of ~/ros2_fleet/src) — see its README
+│   ├── limo_rmf_fleet/           limo_fleet: fleet_adapter.py, RobotClientAPI.py, config, nav graph, robot_side
+│   ├── hiwonder_rmf_fleet/       hiwonder_fleet: same structure
+│   └── turtlebot_rmf_fleet/      turtlebot_fleet: same structure
 └── dashboard/
     ├── README.md                 developer guide (UI structure, conventions)
     ├── package.json / package-lock.json / tsconfig.json / vite.config.ts (proxies /api → :8787) / index.html / .nvmrc

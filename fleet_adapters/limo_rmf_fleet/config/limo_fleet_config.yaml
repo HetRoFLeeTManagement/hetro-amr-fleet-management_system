@@ -1,0 +1,72 @@
+# limo_fleet_config.yaml — PHYSICAL AgileX Limo Pro fleet (EasyFullControl)
+# Corrections vs draft tagged [FIX-n] with source of truth.
+rmf_fleet:
+  name: "limo_fleet"
+
+  limits:
+    linear: [0.25, 0.4]     # [m/s, m/s^2]
+    angular: [0.8, 0.4]     # [rad/s, rad/s^2]
+
+  profile:
+    footprint: 0.20
+    vicinity: 0.60
+
+  reversible: false
+
+  battery_system:
+    voltage: 11.1           # 3S nominal (manual 2.1.1)
+    capacity: 10.0          # 10 Ah (manual)
+    charging_current: 2.0   # [FIX-1] OEM charger is 12.6 V 2 A (manual 2.1.2)
+  mechanical_system:
+    mass: 4.8               # [FIX-2] manual "Dead load 4.8 kg"
+    moment_of_inertia: 0.1
+    friction_coefficient: 0.22
+  ambient_system:
+    power: 20.0
+  tool_system:
+    power: 0.0
+
+  account_for_battery_drain: false
+  recharge_threshold: 0.0
+  recharge_soc: 0.9
+
+  publish_fleet_state: 10.0
+  robot_state_update_frequency: 10.0
+
+  max_merge_waypoint_distance: 0.25
+  max_merge_lane_distance: 0.5
+
+  task_capabilities:
+    loop: true
+    delivery: true
+
+  responsive_wait: true     # waiting robots keep renegotiating (deadlock fix)
+  max_delay: 45.0           # 0.25 m/s robot accumulates honest delay
+
+  finishing_request: "charge"
+
+  robots:
+    limo1:
+      initial_map: "L1"
+      charger: "limo1_dock"
+      responsive_wait: true
+    limo2:
+      initial_map: "L1"
+      charger: "limo2_dock"
+      responsive_wait: true
+
+robot_ros_topics:
+  # base_frame: AMCL base_frame_id on each robot (read live 2026-09-29) - the
+  # RobotClientAPI takes position from TF map -> base_frame (T1).
+  limo1:
+    status: "/limo1/status"
+    base_frame: "limo1_base_link"
+  limo2:
+    status: "/limo2_status"
+    base_frame: "limo2_base_footprint"
+
+fleet_manager:      # parser compatibility only; unused by this RobotAPI
+  ip: "127.0.0.1"
+  port: 7001
+  user: "admin"
+  password: "password"

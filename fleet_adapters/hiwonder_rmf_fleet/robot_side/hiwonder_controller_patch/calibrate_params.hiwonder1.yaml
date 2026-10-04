@@ -1,0 +1,8 @@
+/**:
+  ros__parameters:
+    linear_correction_factor: 1.0
+    angular_correction_factor: 0.70
+    # HIWONDER 1: keeps the vendor's original forward polarity. -1.0 reproduces
+    # the hardcoded set_velocity(-linear_x, ...) exactly, so behaviour is
+    # unchanged. hiwonder2 needs +1.0 - its motors are wired the other way.
+    linear_x_direction: -1.0
