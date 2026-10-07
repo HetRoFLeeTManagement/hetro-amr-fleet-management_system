@@ -32,11 +32,14 @@ ZROBOTS=(limo1 limo2 hiwonder1 hiwonder2 turtlebot1)
 declare -A ZWS=(       [limo1]=/workspace           [limo2]=/home/agilex/agilex_ws    [hiwonder1]=/home/ros2_hiwonder [hiwonder2]=/home/ros2_hiwonder [turtlebot1]=/root/turtlebot3_ws )
 declare -A ZZENOH=(    [limo1]=/root/ws_rmw_zenoh   [limo2]=/home/agilex/ws_rmw_zenoh [hiwonder1]=/root/ws_rmw_zenoh [hiwonder2]=/root/ws_rmw_zenoh [turtlebot1]=/root/ws_rmw_zenoh )
 declare -A ZWATCHDOG=( [limo1]=/workspace/rmf_watchdog.py [limo2]=/home/agilex/agilex_ws/rmf_watchdog.py [hiwonder1]=/home/ros2_hiwonder/rmf_watchdog.py [hiwonder2]=/home/ros2_hiwonder/rmf_watchdog.py [turtlebot1]=/root/turtlebot3_ws/rmf_watchdog.py )
-declare -A ZFLEET=(    [limo1]=limo_fleet [limo2]=limo_fleet [hiwonder1]=hiwonder_fleet [hiwonder2]=hiwonder_fleet [turtlebot1]=turtlebot_fleet )
+# 2026-10-07: limo1/limo2 split into their own fleets (src/limo1_fleet, src/limo2_fleet)
+declare -A ZFLEET=(    [limo1]=limo1_fleet [limo2]=limo2_fleet [hiwonder1]=hiwonder_fleet [hiwonder2]=hiwonder_fleet [turtlebot1]=turtlebot_fleet )
 declare -A ZEXTRA=(    [limo1]="" [limo2]="" [hiwonder1]="MACHINE_TYPE=MentorPi_Mecanum LIDAR_TYPE=LD19 need_compile=True" [hiwonder2]="MACHINE_TYPE=MentorPi_Mecanum LIDAR_TYPE=LD19 need_compile=True" [turtlebot1]="TURTLEBOT3_MODEL=burger LDS_MODEL=LDS-02" )
 # "package launchfile"; unset = robot_zenoh.sh defaults (limo_bringup limo_start / <ns>_navigation)
 declare -A ZBRINGUP=(  [hiwonder1]="hiwonder_controller hiwonder1_start.launch.py" [hiwonder2]="hiwonder_controller mecanum_bringup.launch.py" [turtlebot1]="turtlebot3_bringup turtlebot1_start.launch.py" )
 declare -A ZNAVREADY=( [hiwonder1]=2 [hiwonder2]=2 [turtlebot1]=2 )   # lifecycle managers in the nav launch
+# optional payload server started after the watchdog (2026-10-07: limo2 screw jack, ESP32 over USB)
+declare -A ZPAYLOAD=( [limo2]=/home/agilex/esp32_jack/jack_server.py )
 declare -A ZNAV=(      [hiwonder1]="hiwonder_navigation navigation.launch.py" [hiwonder2]="hiwonder_navigation navigation_mecanum.launch.py" [turtlebot1]="turtlebot3_navigation2 turtlebot1_navigation.launch.py" )
 
 CMD="${1:-}"; shift || true
@@ -68,6 +71,7 @@ robot_env() {  # env prefix for robot_zenoh.sh
   if [[ -v ZBRINGUP[$r] ]]; then read -r b n <<< "${ZBRINGUP[$r]}"; e+=" BRINGUP_PKG=$b BRINGUP_LAUNCH=$n"; fi
   [[ -v ZNAVREADY[$r] ]] && e+=" NAV_READY=${ZNAVREADY[$r]}"
   if [[ -v ZNAV[$r] ]];     then read -r b n <<< "${ZNAV[$r]}";     e+=" NAV_PKG=$b NAV_LAUNCH=$n"; fi
+  [[ -v ZPAYLOAD[$r] ]] && e+=" PAYLOAD_SERVER=${ZPAYLOAD[$r]}"
   echo "$e"
 }
 
@@ -117,7 +121,7 @@ case "$CMD" in
 
 On the laptop (RViz / RMF / ros2 CLI):  zenoh0 ; ros2 daemon stop
 RViz tools: 2D Pose Estimate -> /<robot>/initialpose, Nav2 Goal -> /<robot>/goal_pose
-Robot logs: <workspace>/zenoh_logs/{router,hw,nav,watchdog}.log
+Robot logs: <workspace>/zenoh_logs/{router,hw,nav,watchdog,payload}.log
 EOF
     ;;
   stop)        run_all stop ;;

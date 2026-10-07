@@ -256,7 +256,9 @@ function readAssoc(name) {
   }
 }
 const MACS = readAssoc('MAC');
-const FLEET_OF = readAssoc('FLEETOF');
+// fleet_common.sh still groups both Limos as "limo"; since 2026-10-07 each Limo has its own RMF fleet
+// (~/ros2_fleet/src/limo1_fleet, limo2_fleet: limo2 has the screw jack for deliveries).
+const FLEET_OF = { ...readAssoc('FLEETOF'), limo1: 'limo1', limo2: 'limo2' };
 const SUBNET = LAPTOP_ROUTER.host.split('.').slice(0, 3).join('.');
 
 function cachedIps() {
@@ -337,21 +339,24 @@ async function reach() {
 
 // ---------------------------------------------------------------- FMS (Open-RMF on the laptop)
 
-const adapter = (fleet, pkg) => ({
+// srcDir: package folder under ~/ros2_fleet/src. The Limo adapters use the shared nav graph of limo_rmf_fleet.
+const adapter = (fleet, pkg, srcDir = `${fleet}_rmf_fleet`, graphDir = srcDir) => ({
   label: `${fleet} adapter`,
   kind: 'adapter',
   cmd:
     `cd ${ROS2_FLEET} && exec ros2 run ${pkg} fleet_adapter ` +
-    `-c ${ROS2_FLEET}/src/${fleet}_rmf_fleet/config/${fleet}_fleet_config.yaml ` +
-    `-n ${ROS2_FLEET}/src/${fleet}_rmf_fleet/nav_graph/0.yaml`,
-  match: new RegExp(`${fleet}_fleet_config\\.yaml`),
+    `-c ${ROS2_FLEET}/src/${srcDir}/config/${fleet}_fleet_config.yaml ` +
+    `-n ${ROS2_FLEET}/src/${graphDir}/nav_graph/0.yaml`,
+  match: new RegExp(`/${fleet}_fleet_config\\.yaml`),
 });
 
 // Start order matters: schedule → dispatcher → adapters (FMS_STARTUP_FOR_DASHBOARD.md §4).
 const FMS = {
   schedule: { label: 'Traffic schedule', kind: 'core', cmd: 'exec ros2 run rmf_traffic_ros2 rmf_traffic_schedule', match: /rmf_traffic_schedule/ },
   dispatcher: { label: 'Task dispatcher', kind: 'core', cmd: 'exec ros2 run rmf_task_ros2 rmf_task_dispatcher', match: /rmf_task_dispatcher/ },
-  limo: adapter('limo', 'limo_fleet_adapter'),
+  // The old combined limo_fleet_adapter must NOT run next to these two (it would register both Limos again).
+  limo1: adapter('limo1', 'limo1_fleet_adapter', 'limo1_fleet', 'limo_rmf_fleet'),
+  limo2: adapter('limo2', 'limo2_fleet_adapter', 'limo2_fleet', 'limo_rmf_fleet'),
   hiwonder: adapter('hiwonder', 'hiwonder_fleet_adapter'),
   turtlebot: adapter('turtlebot', 'turtlebot_fleet_adapter'),
 };
@@ -617,11 +622,26 @@ function wmsDemoTasks() {
 function checkTasks(list) {
   if (!Array.isArray(list) || !list.length) throw httpError(400, 'no tasks');
   if (list.length > 50) throw httpError(400, 'at most 50 tasks per batch');
+  const NAME_RE = /^[A-Za-z0-9_.-]{1,40}$/;
   return list.map(t => {
     const places = Array.isArray(t.places) ? t.places.map(String) : [];
     const prefix = String(t.prefix ?? 'task');
     if (!places.length || !places.every(p => PLACE_RE.test(p))) throw httpError(400, `bad places: ${JSON.stringify(t.places)}`);
     if (!/^[A-Za-z0-9]{1,24}$/.test(prefix)) throw httpError(400, `bad prefix: ${prefix}`);
+    if (t.kind === 'delivery') {
+      // places = [pick-up, drop-off]; payload + handler go into the RMF delivery request (fleet_bridge.py)
+      // No handler / quantity from the dashboard: the item type picks the fleet, the winner uses its own
+      // mechanism (limo2_fleet payload_handler serves loads addressed to its fleet). Quantity is always 1.
+      const sku = String(t.payload?.sku ?? '');
+      const quantity = Number(t.payload?.quantity ?? 1);
+      const handler = String(t.handler ?? '');
+      if (places.length !== 2) throw httpError(400, 'a delivery needs exactly 2 places: pick-up and drop-off');
+      if (places[0] === places[1]) throw httpError(400, 'pick-up and drop-off must be different nodes');
+      if (!NAME_RE.test(sku)) throw httpError(400, `bad payload sku: ${sku}`);
+      if (!Number.isInteger(quantity) || quantity < 1 || quantity > 10) throw httpError(400, `bad quantity: ${quantity}`);
+      if (handler && !NAME_RE.test(handler)) throw httpError(400, `bad handler: ${handler}`);
+      return { prefix, kind: 'delivery', places, payload: { sku, quantity }, handler };
+    }
     return { prefix, places };
   });
 }

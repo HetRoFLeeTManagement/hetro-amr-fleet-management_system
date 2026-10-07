@@ -132,10 +132,16 @@ export interface Participant { fleet: string; eligible: boolean; reason: string;
 export type BidState = 'pending' | 'submitted' | 'withdrawn';
 export interface Bid { fleet: string; amrId: string | null; state: BidState; cost: number | null; eta: number | null }
 
+/** patrol = visit places; delivery = pick-up place → drop-off place with a payload (RMF "delivery"). */
+export type TaskType = 'patrol' | 'delivery';
+
+/** RMF delivery payload: what is carried. The fleet adapter's capability check decides who can bid. */
+export interface DeliveryPayload { sku: string; quantity: number }
+
 export interface Task {
   id: string;
   label: string;
-  type: 'patrol';
+  type: TaskType;
   /** operator = made in the dashboard, demo = a wms_v2.py demo task, external = another WMS client
    *  (e.g. wms_v2.py run from a terminal), system = the robot's own task (e.g. back to its charger). */
   origin: 'operator' | 'demo' | 'external' | 'system';
@@ -192,8 +198,12 @@ export type EventLevel = 'info' | 'ok' | 'warn' | 'err';
 export interface FleetEvent { level: EventLevel; message: string; at: number }
 
 export interface TaskSpec {
-  type: 'patrol';
+  type: TaskType;
+  /** patrol: the places to visit. delivery: exactly [pick-up, drop-off]. */
   nodeIds: string[];
+  /** delivery only: what is carried and which handler (load/unload mechanism) serves both stops. */
+  payload?: DeliveryPayload;
+  handler?: string;
   /** wms_v2.py-style request prefix (task1, task2 …); the live adapter builds `wms_<prefix>_<uuid8>` from it. */
   prefix?: string;
 }

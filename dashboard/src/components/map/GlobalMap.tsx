@@ -88,9 +88,19 @@ function SelectBar() {
   const name = useNodeName();
   return (
     <div className="select-bar anim-drop">
-      <span className="select-mode-tag">{mode === 'single' ? 'Single location' : `Multiple · ${draft.length} task${draft.length === 1 ? '' : 's'}`}</span>
+      <span className="select-mode-tag">
+        {mode === 'delivery' ? 'Delivery' : mode === 'single' ? 'Single location' : `Multiple · ${draft.length} task${draft.length === 1 ? '' : 's'}`}
+      </span>
       <span className="select-seq">
-        {draft.length ? draft.map(name).join(', ') : mode === 'single' ? 'Click one location' : 'Click locations — each becomes its own task'}
+        {mode === 'delivery'
+          ? draft.length
+            ? `pick-up ${name(draft[0])}` + (draft[1] ? ` → drop-off ${name(draft[1])}` : ' → click the drop-off node')
+            : 'Click the pick-up node, then the drop-off node'
+          : draft.length
+            ? draft.map(name).join(', ')
+            : mode === 'single'
+              ? 'Click one location'
+              : 'Click locations — each becomes its own task'}
       </span>
       <button className="btn btn-xs" disabled={!draft.length} onClick={() => removeDraftAt(draft.length - 1)}>
         <Undo2 size={13} /> Undo

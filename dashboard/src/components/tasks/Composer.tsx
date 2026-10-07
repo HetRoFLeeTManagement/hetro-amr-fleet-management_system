@@ -1,4 +1,4 @@
-import { Layers, List, MapPin, MousePointerClick, PlayCircle, Search, Target, X } from 'lucide-react';
+import { ArrowDownUp, Layers, List, MapPin, MousePointerClick, Package, PlayCircle, Route, Search, Target, X } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { nodeLabel, type TaskSpec } from '../../core/models';
 import { WMS_DEMO_FALLBACK, type WmsDemoTask } from '../../core/wmsDemo';
@@ -18,6 +18,16 @@ const MODES: { mode: ComposeMode; label: string; icon: typeof Target; hint: stri
   },
   { mode: 'demo', label: 'Demo tasks', icon: PlayCircle, hint: 'The demo tasks of wms_v2.py, sent exactly like running the script: one patrol request per task.' },
 ];
+
+/** Item types an operator can send. The operator only says WHAT to move: each fleet adapter's capability check
+ *  decides whether it bids (limo2_fleet: screw jack → pallet only), and the winner uses its own mechanism -
+ *  so no handler and no quantity (always 1) in the request. Add a type here when a fleet can carry it. */
+const ITEM_TYPES: { sku: string; label: string; carriedBy: string }[] = [
+  { sku: 'pallet', label: 'Pallet', carriedBy: 'limo2 (screw jack)' },
+];
+const DELIVERY_HINT =
+  'One delivery = two nodes: the robot drives to the pick-up node and loads, then to the drop-off node and unloads. ' +
+  'RMF gives it only to a fleet whose mechanism can carry the item type.';
 
 function WaypointPicker() {
   const map = useFleet(s => s.map);
@@ -57,12 +67,73 @@ function WaypointPicker() {
               onMouseLeave={() => setHover(null)}
             >
               {order >= 0 && mode === 'multi' && <span className="chip-order">{order + 1}</span>}
+              {order >= 0 && mode === 'delivery' && <span className="chip-order">{order === 0 ? 'P' : 'D'}</span>}
               {n.name}
             </button>
           );
         })}
         {!shown.length && <span className="muted">No location matches “{query}”.</span>}
       </div>
+    </div>
+  );
+}
+
+/** Delivery: the two stops, in order. */
+function DeliverySelection() {
+  const draft = useUi(s => s.draft);
+  const { removeDraftAt, moveDraft } = useUi.getState();
+  const name = useNodeName();
+  const rows: [string, string | undefined][] = [
+    ['Pick-up', draft[0]],
+    ['Drop-off', draft[1]],
+  ];
+  return (
+    <div className="sequence">
+      <ol className="seq-list">
+        {rows.map(([label, id], i) => (
+          <li key={label} className="seq-item anim-rise">
+            <span className="seq-idx">{i === 0 ? 'P' : 'D'}</span>
+            <span className="seq-name">
+              {label} · {id ? name(id) : <span className="muted">pick a node</span>}
+            </span>
+            {id && (
+              <button className="icon-btn" aria-label={`Remove ${label.toLowerCase()} ${name(id)}`} onClick={() => removeDraftAt(i)}>
+                <X size={14} />
+              </button>
+            )}
+          </li>
+        ))}
+      </ol>
+      <div className="seq-meta">
+        {draft.length === 2 ? (
+          <button className="btn-link" onClick={() => moveDraft(0, 1)}>
+            <ArrowDownUp size={12} /> Swap pick-up and drop-off
+          </button>
+        ) : draft.length === 1 ? (
+          'Now pick the drop-off node.'
+        ) : (
+          'First pick = pick-up node, second = drop-off node.'
+        )}
+      </div>
+    </div>
+  );
+}
+
+function PayloadForm({ sku, setSku }: { sku: string; setSku: (s: string) => void }) {
+  const item = ITEM_TYPES.find(t => t.sku === sku);
+  return (
+    <div className="delivery-form">
+      <label>
+        <span>Payload</span>
+        <select value={sku} onChange={e => setSku(e.target.value)}>
+          {ITEM_TYPES.map(t => (
+            <option key={t.sku} value={t.sku}>
+              {t.label}
+            </option>
+          ))}
+        </select>
+      </label>
+      {item && <p className="hint">Carried by: {item.carriedBy}</p>}
     </div>
   );
 }
@@ -165,14 +236,21 @@ export function Composer({ onClose }: { onClose: () => void }) {
   const demo = useDemoTasks();
   const [picked, setPicked] = useState<Set<string>>(new Set());
   const [busy, setBusy] = useState(false);
-  const info = MODES.find(m => m.mode === mode)!;
+  const [sku, setSku] = useState(ITEM_TYPES[0].sku);
+  const delivery = mode === 'delivery';
+  const lastPatrolMode = useState<ComposeMode>('single');
+  const info = MODES.find(m => m.mode === mode) ?? { label: 'Delivery', hint: DELIVERY_HINT };
+
   // Live fleet only: without the dispatcher and a fleet adapter nobody receives or bids for the tasks.
   const fms = useSystem(s => s.snap?.fms);
   const rmfDown = !!fms && !fms.dispatcher?.running;
   const noAdapters = !!fms && !rmfDown && !Object.values(fms).some(p => p.kind === 'adapter' && p.running);
 
-  const specs: TaskSpec[] =
-    mode === 'demo'
+  const specs: TaskSpec[] = delivery
+    ? draft.length === 2
+      ? [{ type: 'delivery', nodeIds: draft, payload: { sku, quantity: 1 } }]
+      : []
+    : mode === 'demo'
       ? (demo?.tasks ?? [])
           .filter(t => picked.has(t.prefix))
           .map(t => ({ type: 'patrol', prefix: t.prefix, nodeIds: t.places.map(p => nodes.find(n => n.name === p)?.id ?? p) }))
@@ -187,19 +265,27 @@ export function Composer({ onClose }: { onClose: () => void }) {
       body: (
         <dl className="preview">
           <dt>Mode</dt>
-          <dd>{info.label}{all ? ' · all (same as python3 wms_v2.py)' : ''}</dd>
+          <dd>{delivery ? 'Delivery (pick & place)' : info.label}{all ? ' · all (same as python3 wms_v2.py)' : ''}</dd>
           <dt>Tasks</dt>
           <dd className="preview-list">
             {specs.map((s, i) => (
               <span key={i}>
-                {s.prefix ?? `#${i + 1}`}: {s.nodeIds.map(name).join(' → ')}
+                {s.prefix ?? `#${i + 1}`}: {s.type === 'delivery' ? `pick-up ${name(s.nodeIds[0])} → drop-off ${name(s.nodeIds[1])}` : s.nodeIds.map(name).join(' → ')}
               </span>
             ))}
           </dd>
           <dt>Request</dt>
-          <dd>patrol · rounds 1 · requester “wms” · one request per task</dd>
+          <dd>
+            {delivery
+              ? `delivery · payload “${sku}” · requester “wms”`
+              : 'patrol · rounds 1 · requester “wms” · one request per task'}
+          </dd>
           <dt>Dispatch</dt>
-          <dd>RMF auctions each task between the fleets · lowest cost wins</dd>
+          <dd>
+            {delivery
+              ? `RMF auctions it; only fleets that can carry “${sku}” bid (${ITEM_TYPES.find(t => t.sku === sku)?.carriedBy ?? '—'})`
+              : 'RMF auctions each task between the fleets · lowest cost wins'}
+          </dd>
         </dl>
       ),
     });
@@ -229,13 +315,36 @@ export function Composer({ onClose }: { onClose: () => void }) {
             <X size={16} />
           </button>
         </div>
-        <div className="seg seg-3" role="tablist" aria-label="Task generation mode">
-          {MODES.map(m => (
-            <button key={m.mode} className="seg-btn" role="tab" aria-selected={mode === m.mode} onClick={() => setComposeMode(m.mode)}>
-              <m.icon size={14} /> {m.label}
-            </button>
-          ))}
+        <div className="seg" role="tablist" aria-label="Task type">
+          <button
+            className="seg-btn"
+            role="tab"
+            aria-selected={!delivery}
+            onClick={() => delivery && setComposeMode(lastPatrolMode[0])}
+          >
+            <Route size={14} /> Patrol
+          </button>
+          <button
+            className="seg-btn"
+            role="tab"
+            aria-selected={delivery}
+            onClick={() => {
+              if (!delivery) lastPatrolMode[1](mode);
+              setComposeMode('delivery');
+            }}
+          >
+            <Package size={14} /> Delivery
+          </button>
         </div>
+        {!delivery && (
+          <div className="seg seg-3" role="tablist" aria-label="Task generation mode">
+            {MODES.map(m => (
+              <button key={m.mode} className="seg-btn" role="tab" aria-selected={mode === m.mode} onClick={() => setComposeMode(m.mode)}>
+                <m.icon size={14} /> {m.label}
+              </button>
+            ))}
+          </div>
+        )}
         <p className="hint mode-hint">{info.hint}</p>
         {rmfDown && (
           <div className="note" data-tone="err">
@@ -263,12 +372,25 @@ export function Composer({ onClose }: { onClose: () => void }) {
             {mapMode ? (
               <div className="map-hint">
                 <MousePointerClick size={18} />
-                <p>{mode === 'single' ? 'Click a location on the map. Clicking another one replaces it.' : 'Click locations on the map; each becomes its own task. Click again to remove.'}</p>
+                <p>
+                  {delivery
+                    ? 'Click the pick-up node, then the drop-off node. A third click replaces the drop-off.'
+                    : mode === 'single'
+                      ? 'Click a location on the map. Clicking another one replaces it.'
+                      : 'Click locations on the map; each becomes its own task. Click again to remove.'}
+                </p>
               </div>
             ) : (
               <WaypointPicker />
             )}
-            <Selection />
+            {delivery ? (
+              <>
+                <DeliverySelection />
+                <PayloadForm sku={sku} setSku={setSku} />
+              </>
+            ) : (
+              <Selection />
+            )}
           </>
         )}
 
@@ -277,7 +399,7 @@ export function Composer({ onClose }: { onClose: () => void }) {
             Cancel
           </button>
           <button className="btn btn-primary" disabled={!specs.length || busy} onClick={review}>
-            {busy ? 'Sending…' : specs.length > 1 ? `Review & send ${specs.length} tasks` : 'Review & send'}
+            {busy ? 'Sending…' : delivery ? 'Review & send delivery' : specs.length > 1 ? `Review & send ${specs.length} tasks` : 'Review & send'}
           </button>
         </div>
       </div>

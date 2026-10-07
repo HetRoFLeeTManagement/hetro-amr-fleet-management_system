@@ -155,7 +155,9 @@ function Winner({ task, detailed }: { task: Task; detailed: boolean }) {
               ? `Waiting for ${task.rmf.waiting.join(', ')}`
               : task.status === T.DISPATCHED && task.note
                 ? task.note
-                : WIN_TEXT[task.status] ?? task.status}
+                : task.type === 'delivery' && task.status === T.EXECUTING
+                  ? 'Delivering'
+                  : WIN_TEXT[task.status] ?? task.status}
         </span>
         <span className="progress">
           <span className="progress-fill" style={{ width: `${pct}%` }} />

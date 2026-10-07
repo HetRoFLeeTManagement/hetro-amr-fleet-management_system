@@ -226,7 +226,7 @@ export class LiveFleetAdapter implements FleetAdapter {
     return {
       id: r.key,
       label: taskLabel(r),
-      type: 'patrol',
+      type: String(r.state?.category ?? r.category).toLowerCase() === 'delivery' ? 'delivery' : 'patrol',
       origin: r.origin,
       nodeIds,
       status,
@@ -473,7 +473,12 @@ export class LiveFleetAdapter implements FleetAdapter {
 
   async submitTasks(specs: TaskSpec[], origin: 'operator' | 'demo'): Promise<string[]> {
     // Request ids stay unique through their uuid suffix, like wms_v2.py: wms_dash1_1a2b3c4d, wms_task7_….
-    const tasks = specs.map((s, i) => ({ prefix: s.prefix ?? `dash${i + 1}`, places: this.placesOf(s) }));
+    // delivery: places = [pick-up, drop-off] plus payload + handler (fleet_bridge.py builds the RMF request)
+    const tasks = specs.map((s, i) =>
+      s.type === 'delivery'
+        ? { prefix: s.prefix ?? `deliv${i + 1}`, kind: 'delivery', places: this.placesOf(s), payload: s.payload, handler: s.handler }
+        : { prefix: s.prefix ?? `dash${i + 1}`, places: this.placesOf(s) },
+    );
     const res = await systemCall<{ request_ids: string[] }>('tasks/submit', { origin, tasks });
     this.sink?.event({ level: 'ok', message: `${tasks.length} task${tasks.length === 1 ? '' : 's'} sent to the RMF dispatcher`, at: Date.now() });
     return res.request_ids;

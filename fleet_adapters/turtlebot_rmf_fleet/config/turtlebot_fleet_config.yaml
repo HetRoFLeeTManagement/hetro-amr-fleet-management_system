@@ -50,7 +50,7 @@ rmf_fleet:
 
   task_capabilities:
     loop: true
-    delivery: true
+    delivery: false         # 2026-10-07: only limo2_fleet (screw jack) does deliveries
 
   responsive_wait: true
   max_delay: 45.0

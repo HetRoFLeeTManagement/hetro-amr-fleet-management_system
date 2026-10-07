@@ -17,12 +17,13 @@ BRINGUP_LAUNCH="${BRINGUP_LAUNCH:-limo_start.launch.py}"
 NAV_PKG="${NAV_PKG:-limo_bringup}"
 NAV_LAUNCH="${NAV_LAUNCH:-${NS}_navigation.launch.py}"
 WATCHDOG="${WATCHDOG:-}"              # empty = don't start a watchdog
+PAYLOAD_SERVER="${PAYLOAD_SERVER:-}"  # empty = none; limo2: ~/esp32_jack/jack_server.py (screw jack)
 FLEET="${FLEET_NAME:-limo_fleet}"
 LAPTOP="${LAPTOP_ROUTER:-tcp/192.168.0.140:7447}"
 NAV_READY="${NAV_READY:-1}"            # how many lifecycle managers must report active
 EXTRA_ENV="${EXTRA_ENV:-}"            # e.g. "MACHINE_TYPE=MentorPi_Mecanum LIDAR_TYPE=LD19 need_compile=True"
 LOGDIR="$WS/zenoh_logs"
-MATCH='rmw_zenohd|ros2 launch|component_container|ekf_node|nav2_|amcl|controller_server|planner_server|bt_navigator|behavior_server|waypoint_follower|velocity_smoother|lifecycle_manager|map_server|costmap_filter_info_server|ydlidar_ros2_driver_node|ldlidar|limo_base|hiwonder_driver|odom_publisher|robot_state_publisher|joint_state_publisher|rmf_watchdog|turtlebot3_ros|ld08_driver'
+MATCH='rmw_zenohd|ros2 launch|component_container|ekf_node|nav2_|amcl|controller_server|planner_server|bt_navigator|behavior_server|waypoint_follower|velocity_smoother|lifecycle_manager|map_server|costmap_filter_info_server|ydlidar_ros2_driver_node|ldlidar|limo_base|hiwonder_driver|odom_publisher|robot_state_publisher|joint_state_publisher|rmf_watchdog|turtlebot3_ros|ld08_driver|jack_server'
 
 env_setup() {
   source /opt/ros/humble/setup.bash
@@ -88,6 +89,18 @@ start() {
   else
     echo "[$NS] 4/4 watchdog skipped"
   fi
+
+  # Optional payload mechanism (limo2 jack). Its failure does NOT fail the robot: navigation
+  # and patrols still work; the fleet adapter just will not bid for deliveries (jack_state).
+  if [ -n "$PAYLOAD_SERVER" ]; then
+    echo "[$NS] +  payload server ($PAYLOAD_SERVER --ns $NS)"
+    setsid nohup python3 "$PAYLOAD_SERVER" --ns "$NS" </dev/null >"$LOGDIR/payload.log" 2>&1 &
+    if wait_for "$LOGDIR/payload.log" "jack server up" 12; then
+      grep -m1 "jack server up" "$LOGDIR/payload.log" | sed "s/^.*jack server up/[$NS]    jack server up/"
+    else
+      echo "[$NS]    WARNING: payload server not up (no deliveries) - see $LOGDIR/payload.log"; tail -3 "$LOGDIR/payload.log"
+    fi
+  fi
   echo "[$NS] RESULT: OK"
 }
 
@@ -98,6 +111,9 @@ status() {
   local n; n=$(grep -cs "Closing transport" "$LOGDIR/router.log")
   echo "[$NS] router transport closes: ${n:-0}"
   pgrep -f "rmf_watchdog.py --ns $NS" >/dev/null && echo "[$NS] watchdog: running" || echo "[$NS] watchdog: not running"
+  if [ -n "$PAYLOAD_SERVER" ]; then
+    pgrep -f "jack_server.py --ns $NS" >/dev/null && echo "[$NS] payload server: running" || echo "[$NS] payload server: not running"
+  fi
 }
 
 case "$1" in start) start ;; stop) stop ;; status) status ;; *) echo "usage: $0 start|stop|status"; exit 1 ;; esac

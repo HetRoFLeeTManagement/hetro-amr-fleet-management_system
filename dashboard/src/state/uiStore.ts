@@ -2,14 +2,15 @@ import { create } from 'zustand';
 import type { Pose } from '../core/models';
 
 export type DevTool = 'goal' | 'pose';
-export type ComposeMode = 'single' | 'multi' | 'demo';
+export type ComposeMode = 'single' | 'multi' | 'demo' | 'delivery';
 /** A pose being composed in the Developer panel (dashboard frame). `src` says who set it last. */
 export type DevDraft = Pose & { src: 'map' | 'form' };
 
 interface UiState {
   selected: string[];
   draft: string[];
-  /** Task composer: one task for one place, one task per selected place, or the wms_v2.py demo list. */
+  /** Task composer: one task for one place, one task per selected place, the wms_v2.py demo list,
+   *  or one delivery (draft = [pick-up, drop-off]). */
   composeMode: ComposeMode;
   setComposeMode(mode: ComposeMode): void;
   /** Right panel tab: task cards or the RMF activity feed. */
@@ -63,7 +64,7 @@ export const useUi = create<UiState>(set => ({
   setComposeMode: mode =>
     set(s => ({
       composeMode: mode,
-      draft: mode === 'single' ? s.draft.slice(-1) : mode === 'demo' ? [] : s.draft,
+      draft: mode === 'single' ? s.draft.slice(-1) : mode === 'demo' || mode === 'delivery' || s.composeMode === 'delivery' ? [] : s.draft,
       mapSelectMode: mode === 'demo' ? false : s.mapSelectMode,
     })),
   tasksView: 'tasks',
@@ -101,7 +102,10 @@ export const useUi = create<UiState>(set => ({
     set(s =>
       s.composeMode === 'single'
         ? { draft: s.draft[0] === id ? [] : [id] } // single location: picking another one replaces it
-        : { draft: s.draft.includes(id) ? s.draft.filter(x => x !== id) : [...s.draft, id] },
+        : s.composeMode === 'delivery'
+          ? // delivery: 1st pick = pick-up, 2nd = drop-off, a further pick replaces the drop-off
+            { draft: s.draft.includes(id) ? s.draft.filter(x => x !== id) : s.draft.length < 2 ? [...s.draft, id] : [s.draft[0], id] }
+          : { draft: s.draft.includes(id) ? s.draft.filter(x => x !== id) : [...s.draft, id] },
     ),
   moveDraft: (i, delta) =>
     set(s => {

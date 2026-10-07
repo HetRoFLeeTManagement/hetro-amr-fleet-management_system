@@ -1,12 +1,14 @@
 # Open-RMF fleet adapters (one per AMR fleet)
 
-Copies of the three ROS 2 packages from `~/ros2_fleet/src` on the hub laptop — the RMF side of every fleet.
+Copies of the ROS 2 fleet adapter packages from `~/ros2_fleet/src` on the hub laptop — the RMF side of every fleet.
 The dashboard starts these adapters (see the main [README](../README.md) §4); this folder versions their code
 and configuration.
 
 | Folder | RMF fleet | Robots | Battery source (→ SoC) |
 |---|---|---|---|
-| `limo_rmf_fleet/` | `limo_fleet` | limo1, limo2 (AgileX Limo Pro) | `/limo1/status`, `/limo2_status` (LimoStatus V, 9.9–12.6) |
+| `limo_rmf_fleet/` | `limo_fleet` | **old combined Limo fleet — fallback only, never run with limo1/limo2 below** · shared nav graph | `/limo1/status`, `/limo2_status` (LimoStatus V, 9.9–12.6) |
+| `limo1_fleet/` | `limo1_fleet` | limo1 (since 2026-10-07; patrol only) | `/limo1/status` (LimoStatus V) |
+| `limo2_fleet/` | `limo2_fleet` | limo2 (since 2026-10-07; patrol + **delivery**, ESP32 screw jack — see [`docs/LIMO2_JACK_DELIVERY.md`](../docs/LIMO2_JACK_DELIVERY.md)) | `/limo2_status` (LimoStatus V) |
 | `hiwonder_rmf_fleet/` | `hiwonder_fleet` | hiwonder1, hiwonder2 (MentorPi, mecanum) | `/hiwonderN/battery_status` (UInt16 mV, 6.9–8.4) |
 | `turtlebot_rmf_fleet/` | `turtlebot_fleet` | turtlebot1 (TurtleBot3 burger) | `/turtlebot1/battery_state` (V, 11.0–12.6) |
 

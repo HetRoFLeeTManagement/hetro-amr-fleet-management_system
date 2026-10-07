@@ -952,3 +952,15 @@ code { font-family: var(--mono); font-size: 0.92em; color: var(--text-2); backgr
 .manual-row .btn-xs { flex: 1; justify-content: center; }
 .manual-bar[data-tool='goal'] .select-mode-tag { color: var(--info); }
 .manual-bar[data-tool='pose'] .select-mode-tag { color: var(--warn); }
+
+/* Delivery composer: payload / quantity / handler (2026-10-07) */
+.delivery-form { display: grid; grid-template-columns: 1fr; gap: 4px; margin-top: 10px; }
+.delivery-form .hint { margin: 0; }
+.delivery-form label { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.delivery-form label span { font-size: 11px; color: var(--text-3); text-transform: uppercase; letter-spacing: 0.04em; }
+.delivery-form input, .delivery-form select {
+  width: 100%; min-width: 0; padding: 6px 8px; font: inherit; font-size: 13px; color: var(--text);
+  background: var(--surface); border: 1px solid var(--line-2); border-radius: var(--r);
+}
+.delivery-form input:focus, .delivery-form select:focus { outline: 2px solid var(--info); outline-offset: -1px; }
+.seq-meta .btn-link { display: inline-flex; align-items: center; gap: 4px; }
