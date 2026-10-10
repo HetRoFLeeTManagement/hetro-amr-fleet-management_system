@@ -340,8 +340,17 @@ function useNow(ms: number) {
   return now;
 }
 
-/** Live RMF KPIs over the tasks the dashboard knows about. */
-function Kpis({ tasks }: { tasks: Task[] }) {
+/** KPI tiles that filter the task list when clicked. */
+type KpiFilter = 'flow' | 'done' | 'failed' | null;
+const KPI_FILTERS: Record<Exclude<KpiFilter, null>, { label: string; test: (t: Task) => boolean }> = {
+  flow: { label: 'In flow', test: t => !TERMINAL_TASK.has(t.status) },
+  done: { label: 'Completed', test: t => t.status === T.COMPLETED },
+  failed: { label: 'Failed / cancelled', test: t => t.status === T.FAILED || t.status === T.CANCELLED },
+};
+
+/** Live RMF KPIs over the tasks the dashboard knows about. Generated / In flow / Completed / Failed tiles
+ *  are buttons: clicking one shows only those tasks in the list (click again to show all). */
+function Kpis({ tasks, filter, onFilter }: { tasks: Task[]; filter: KpiFilter; onFilter: (f: KpiFilter) => void }) {
   const live = tasks.filter(t => t.rmf && t.origin !== 'system');
   if (!live.length) return null;
   const done = live.filter(t => t.status === T.COMPLETED);
@@ -349,22 +358,36 @@ function Kpis({ tasks }: { tasks: Task[] }) {
   const avg = (xs: number[]) => (xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : null);
   const alloc = avg(live.map(t => (t.rmf!.times.awarded ?? 0) - (t.rmf!.times.generated ?? t.createdAt)).filter(x => x > 0));
   const exec = avg(done.map(t => (t.rmf!.times.completed ?? 0) - (t.rmf!.times.executing ?? 0)).filter(x => x > 0));
-  const items: [string, string, Tone?][] = [
-    ['Generated', String(live.length)],
-    ['In flow', String(live.length - done.length - failed.length)],
-    ['Completed', String(done.length), done.length ? 'ok' : undefined],
-    ['Failed / cancelled', String(failed.length), failed.length ? 'err' : undefined],
-    ['Avg allocation', alloc != null ? secs(alloc) : '—'],
-    ['Avg execution', exec != null ? secs(exec) : '—'],
+  const items: [string, string, Tone | undefined, KpiFilter | 'all' | undefined][] = [
+    ['Generated', String(live.length), undefined, 'all'],
+    ['In flow', String(live.length - done.length - failed.length), undefined, 'flow'],
+    ['Completed', String(done.length), done.length ? 'ok' : undefined, 'done'],
+    ['Failed / cancelled', String(failed.length), failed.length ? 'err' : undefined, 'failed'],
+    ['Avg allocation', alloc != null ? secs(alloc) : '—', undefined, undefined],
+    ['Avg execution', exec != null ? secs(exec) : '—', undefined, undefined],
   ];
   return (
     <div className="kpis">
-      {items.map(([k, v, tone]) => (
-        <div key={k} className="kpi" data-tone={tone}>
-          <span className="kpi-v">{v}</span>
-          <span className="kpi-k">{k}</span>
-        </div>
-      ))}
+      {items.map(([k, v, tone, f]) =>
+        f ? (
+          <button
+            key={k}
+            className="kpi kpi-btn"
+            data-tone={tone}
+            aria-pressed={f === 'all' ? filter === null : filter === f}
+            title={f === 'all' ? 'Show all tasks' : `Show only: ${k.toLowerCase()} (click again for all)`}
+            onClick={() => onFilter(f === 'all' || filter === f ? null : f)}
+          >
+            <span className="kpi-v">{v}</span>
+            <span className="kpi-k">{k}</span>
+          </button>
+        ) : (
+          <div key={k} className="kpi" data-tone={tone}>
+            <span className="kpi-v">{v}</span>
+            <span className="kpi-k">{k}</span>
+          </div>
+        ),
+      )}
     </div>
   );
 }
@@ -416,10 +439,14 @@ export function TasksPanel() {
   const ready = useFleet(s => !!s.map);
   const now = useNow(1000);
   const [showDone, setShowDone] = useState(false);
+  const [kpiFilter, setKpiFilter] = useState<KpiFilter>(null);
   const finished = tasks.filter(t => TERMINAL_TASK.has(t.status) && t.origin !== 'system');
-  const visible = tasks
-    .filter(t => !TERMINAL_TASK.has(t.status) || now - t.updatedAt < LINGER_MS || (showDone && t.origin !== 'system'))
-    .sort((a, b) => b.createdAt - a.createdAt);
+  const visible = (
+    kpiFilter
+      ? // a KPI filter shows ALL tasks of that kind (finished ones too), robots' own tasks excluded like the tiles
+        tasks.filter(t => t.rmf && t.origin !== 'system' && KPI_FILTERS[kpiFilter].test(t))
+      : tasks.filter(t => !TERMINAL_TASK.has(t.status) || now - t.updatedAt < LINGER_MS || (showDone && t.origin !== 'system'))
+  ).sort((a, b) => b.createdAt - a.createdAt);
   const active = tasks.filter(t => !TERMINAL_TASK.has(t.status)).length;
   const done = tasks.filter(t => t.status === T.COMPLETED).length;
 
@@ -459,7 +486,15 @@ export function TasksPanel() {
           </label>
         )}
       </div>
-      <Kpis tasks={tasks} />
+      <Kpis tasks={tasks} filter={kpiFilter} onFilter={f => { setKpiFilter(f); if (f) setView('tasks'); }} />
+      {kpiFilter && view === 'tasks' && (
+        <div className="kpi-filter-bar">
+          Showing <strong>{KPI_FILTERS[kpiFilter].label.toLowerCase()}</strong> tasks ({visible.length})
+          <button className="btn-link" onClick={() => setKpiFilter(null)}>
+            Show all
+          </button>
+        </div>
+      )}
       <div className="panel-scroll tasks">
         {view === 'activity' ? (
           <ActivityFeed tasks={tasks} />
@@ -472,8 +507,8 @@ export function TasksPanel() {
             ))}
             {!visible.length && (
               <div className="empty">
-                <strong>No active tasks</strong>
-                <span>Create a task to start an RMF fleet auction.</span>
+                <strong>{kpiFilter ? `No ${KPI_FILTERS[kpiFilter].label.toLowerCase()} tasks` : 'No active tasks'}</strong>
+                <span>{kpiFilter ? 'Click the tile again to show all tasks.' : 'Create a task to start an RMF fleet auction.'}</span>
               </div>
             )}
           </>

@@ -2,7 +2,9 @@ import { create } from 'zustand';
 import type { Pose } from '../core/models';
 
 export type DevTool = 'goal' | 'pose';
-export type ComposeMode = 'single' | 'multi' | 'demo' | 'delivery';
+/** single: 1 node = 1 task · multi: N nodes = N tasks · route: N nodes = ONE task (one robot, in order) ·
+ *  saved: send a saved task set · demo: wms_v2.py tasks · delivery: pick-up + drop-off */
+export type ComposeMode = 'single' | 'multi' | 'route' | 'saved' | 'demo' | 'delivery';
 /** A pose being composed in the Developer panel (dashboard frame). `src` says who set it last. */
 export type DevDraft = Pose & { src: 'map' | 'form' };
 
@@ -64,8 +66,13 @@ export const useUi = create<UiState>(set => ({
   setComposeMode: mode =>
     set(s => ({
       composeMode: mode,
-      draft: mode === 'single' ? s.draft.slice(-1) : mode === 'demo' || mode === 'delivery' || s.composeMode === 'delivery' ? [] : s.draft,
-      mapSelectMode: mode === 'demo' ? false : s.mapSelectMode,
+      draft:
+        mode === 'single'
+          ? s.draft.slice(-1)
+          : mode === 'demo' || mode === 'delivery' || mode === 'saved' || s.composeMode === 'delivery' || s.composeMode === 'saved'
+            ? []
+            : s.draft,
+      mapSelectMode: mode === 'demo' || mode === 'saved' ? false : s.mapSelectMode,
     })),
   tasksView: 'tasks',
   setTasksView: v => set({ tasksView: v }),

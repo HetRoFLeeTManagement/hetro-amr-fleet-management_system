@@ -70,6 +70,11 @@ export function polylineLength(pts: Point[]): number {
 }
 
 export function routePoints(graph: Graph, ids: string[]): Point[] | null {
-  const route = routeThrough(graph, ids);
-  return route ? route.map(id => graph.nodes.get(id)!) : null;
+  // Ids the map does not know (e.g. tasks rebuilt after a dashboard restart without their places) are skipped -
+  // an unknown id used to crash the whole page (undefined point).
+  const known = ids.filter(id => graph.nodes.has(id));
+  const route = routeThrough(graph, known);
+  if (!route) return null;
+  const pts = route.map(id => graph.nodes.get(id)).filter((p): p is NonNullable<typeof p> => !!p);
+  return pts.length ? pts : null;
 }

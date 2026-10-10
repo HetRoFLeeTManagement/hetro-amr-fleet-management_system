@@ -1,4 +1,4 @@
-import { ChevronDown, Gauge, LocateFixed, MapPin, Navigation, OctagonX, Route, XCircle, Zap } from 'lucide-react';
+import { ChevronDown, Gauge, LocateFixed, MapPin, Navigation, OctagonX, PackageOpen, Route, XCircle, Zap } from 'lucide-react';
 import { memo, useState } from 'react';
 import { TONE, effectiveStatus, nextStopNode, type Amr, type TopicSample } from '../../core/models';
 import { useFleet } from '../../state/fleetStore';
@@ -6,6 +6,8 @@ import { useAdapter, useAmr, useNodeName } from '../../state/hooks';
 import { useUi } from '../../state/uiStore';
 import { useConfirm } from '../common/Confirm';
 import { StatusPill } from '../common/StatusPill';
+import { useSystem } from '../../state/systemStore';
+import { JACK_ROBOTS, JackControl, jackLabel } from '../dev/JackControl';
 
 function BatteryGauge({ soc, charging, known = true }: { soc: number; charging: boolean; known?: boolean }) {
   if (!known)
@@ -161,6 +163,24 @@ function ManualControls({ amr }: { amr: Amr }) {
   );
 }
 
+/** Payload jack row (robots whose telemetry carries `jack`, i.e. limo2): live state + re-zero / mark / full moves. */
+function JackRow({ id }: { id: string }) {
+  const info = useSystem(s => s.telemetry?.robots[id]?.jack ?? null);
+  const [open, setOpen] = useState(false);
+  const { label, tone } = jackLabel(info?.state, info?.stale);
+  return (
+    <div className="robot-jack">
+      <button className="robot-jack-head" aria-expanded={open} onClick={() => setOpen(o => !o)} title="Payload jack: lower to 0, raise, re-zero">
+        <PackageOpen size={13} />
+        <span>Jack</span>
+        <strong data-tone={tone}>{label}</strong>
+        <ChevronDown size={14} className="robot-jack-chev" />
+      </button>
+      {open && <JackControl robot={id} compact />}
+    </div>
+  );
+}
+
 const RobotCard = memo(function RobotCard({ id }: { id: string }) {
   const amr = useAmr(id)!;
   const selected = useUi(s => s.selected.includes(id));
@@ -170,6 +190,8 @@ const RobotCard = memo(function RobotCard({ id }: { id: string }) {
   const confirm = useConfirm();
   const taskLine = useTaskLine(amr);
   const status = effectiveStatus(amr);
+  // limo2's jack row is always shown (also before the jack server reports in), so re-zero is always findable
+  const hasJack = JACK_ROBOTS.includes(id) && !!amr.live;
 
   const onEstop = async () => {
     if (amr.estop.self) {
@@ -203,7 +225,7 @@ const RobotCard = memo(function RobotCard({ id }: { id: string }) {
       data-tone={TONE[status]}
       style={{ ['--amr' as string]: amr.color }}
       onClick={e => {
-        if (!(e.target as HTMLElement).closest('button, input, .details')) toggle(id);
+        if (!(e.target as HTMLElement).closest('button, input, .details, .robot-jack')) toggle(id);
       }}
     >
       <div className="robot-top">
@@ -234,6 +256,7 @@ const RobotCard = memo(function RobotCard({ id }: { id: string }) {
         </button>
       </div>
       <ManualControls amr={amr} />
+      {hasJack && <JackRow id={id} />}
       {open && <Details amr={amr} topics={amr.topics} />}
     </article>
   );

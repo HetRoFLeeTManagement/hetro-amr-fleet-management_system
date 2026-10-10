@@ -29,9 +29,11 @@ from rclpy.node import Node
 from rclpy.qos import QoSProfile, ReliabilityPolicy, DurabilityPolicy, HistoryPolicy, qos_profile_sensor_data
 from geometry_msgs.msg import PoseWithCovarianceStamped, PoseStamped
 from action_msgs.srv import CancelGoal
+from action_msgs.msg import GoalStatusArray
 from nav_msgs.msg import Odometry
 from sensor_msgs.msg import LaserScan, BatteryState
 from std_msgs.msg import UInt16, String, Header
+from std_srvs.srv import Trigger
 from rmf_task_msgs.msg import ApiRequest, ApiResponse, BidNotice, BidResponse, DispatchStates
 from rmf_traffic_msgs.msg import ItinerarySet, ItineraryExtend, ItineraryClear, Participants
 import tf2_ros
@@ -49,6 +51,9 @@ ROBOTS = {
     'hiwonder2': dict(base='hiwonder2_base_footprint', battery=('/hiwonder2/battery_status', 'mv'), v=(6.9, 8.4)),
     'turtlebot1': dict(base='turtlebot1_base_footprint', battery=('/turtlebot1/battery_state', 'state'), v=(11.0, 12.6)),
 }
+# Robots with a payload mechanism served by ~/esp32_jack/jack_server.py (2026-10-08: limo2 screw jack).
+JACK_ROBOTS = ('limo2',)
+JACK_ACTIONS = ('jog_up', 'jog_down', 'jog_stop', 'up', 'down', 'mark_down', 'mark_up')
 TICK_S = 0.1           # output rate (10 Hz); the browser replays the samples on their TF stamps
 ONLINE_S = 3.0         # a robot is "online" while its odom or scan arrived within this window
 RATE_WINDOW_S = 3.0
@@ -84,12 +89,15 @@ class Telemetry(Node):
         self.tf_listener = tf2_ros.TransformListener(self.tf, self)
         self.s = {}
         for name, cfg in ROBOTS.items():
-            st = self.s[name] = dict(amcl=None, odom=None, volts=None, last={}, rates={})
+            st = self.s[name] = dict(amcl=None, odom=None, volts=None, nav=None, last={}, rates={})
             for topic in ('odom', 'scan', 'amcl_pose', 'battery'):
                 st['rates'][topic] = Rate()
             self.create_subscription(Odometry, f'/{name}/odom', lambda m, n=name: self.on_odom(n, m), qos_profile_sensor_data)
             self.create_subscription(LaserScan, f'/{name}/scan', lambda m, n=name: self.seen(n, 'scan'), qos_profile_sensor_data)
             self.create_subscription(PoseWithCovarianceStamped, f'/{name}/amcl_pose', lambda m, n=name: self.on_amcl(n, m), LATCHED)
+            # Nav2's action status: the dashboard clears a manual-goal arrow when that goal ends (any result)
+            self.create_subscription(GoalStatusArray, f'/{name}/navigate_to_pose/_action/status',
+                                     lambda m, n=name: self.on_nav_status(n, m), LATCHED)
             topic, kind = cfg['battery']
             if kind == 'limo' and LimoStatus is not None:
                 self.create_subscription(LimoStatus, topic, lambda m, n=name: self.on_volts(n, m.battery_voltage), qos_profile_sensor_data)
@@ -97,6 +105,10 @@ class Telemetry(Node):
                 self.create_subscription(UInt16, topic, lambda m, n=name: self.on_volts(n, m.data / 1000.0), qos_profile_sensor_data)
             elif kind == 'state':
                 self.create_subscription(BatteryState, topic, lambda m, n=name: self.on_volts(n, float(m.voltage)), qos_profile_sensor_data)
+        for name in JACK_ROBOTS:
+            self.s[name]['jack'] = None
+            self.create_subscription(String, f'/{name}/jack_state',
+                                     lambda m, n=name: self.s[n].__setitem__('jack', (m.data, self.now())), LATCHED)
         self.create_timer(TICK_S, self.emit)
 
     def now(self):
@@ -127,6 +139,13 @@ class Telemetry(Node):
         self.s[name]['amcl'] = dict(x=p.position.x, y=p.position.y, yaw=yaw_of(p.orientation),
                                     sxy=round(sxy, 3), syaw=round(syaw, 3), score=score, initial=initial,
                                     at=time.time())
+
+    def on_nav_status(self, name, m):
+        # newest goal (by accept time) + its status: 1 accepted, 2 executing, 3 canceling, 4 succeeded, 5 canceled, 6 aborted
+        if not m.status_list:
+            return
+        g = max(m.status_list, key=lambda x: (x.goal_info.stamp.sec, x.goal_info.stamp.nanosec))
+        self.s[name]['nav'] = dict(goal=bytes(bytearray(g.goal_info.goal_id.uuid)).hex()[:12], status=int(g.status))
 
     def on_volts(self, name, volts):
         self.seen(name, 'battery')
@@ -169,7 +188,13 @@ class Telemetry(Node):
                 battery=None if volts is None else dict(volts=round(volts, 2), soc=soc,
                                                         stale=now - st['last'].get('battery', 0) > 10),
                 topics={k: r.hz(now) for k, r in st['rates'].items()},
+                nav=st['nav'],
             )
+            if name in JACK_ROBOTS:
+                j = st.get('jack')
+                # jack_server publishes at 1 Hz; older than 5 s = server not heard from
+                out[name]['jack'] = None if j is None else dict(state=j[0], age=round(now - j[1], 1),
+                                                                stale=now - j[1] > 5.0)
         emit({'kind': 'telemetry', 't': time.time(), 'robots': out})
 
 
@@ -283,6 +308,7 @@ class RmfFlow:
         self.control_pubs = []    # [(publisher, close_at)] immediate transient-local publishers
         self.estop_errors = []
         self.cancel_clients = {}  # robot -> navigate_to_pose cancel service client
+        self.jack_clients = {}    # /<robot>/jack_* service -> Trigger client
         latched = QoSProfile(depth=10, reliability=ReliabilityPolicy.RELIABLE, durability=DurabilityPolicy.TRANSIENT_LOCAL)
         reliable = QoSProfile(depth=50, reliability=ReliabilityPolicy.RELIABLE)
         node.create_subscription(ApiRequest, '/task_api_requests', self.on_request, latched)
@@ -586,6 +612,8 @@ class RmfFlow:
                     self.manual(cmd)
                 elif cmd.get('cmd') in ('estop', 'release'):
                     self.estop_cmd(cmd)
+                elif cmd.get('cmd') == 'jack':
+                    self.jack_cmd(cmd)
             except Exception as e:  # never let a bad command kill the bridge
                 emit({'kind': 'ack', 'id': cmd.get('id'), 'ok': False, 'error': str(e)})
         t = time.monotonic()
@@ -714,6 +742,37 @@ class RmfFlow:
             client.call_async(CancelGoal.Request())  # zero goal id + zero stamp = cancel all goals
             text = 'cancel of all Nav2 goals sent'
         emit({'kind': 'ack', 'id': cmd.get('id'), 'ok': True, 'text': f'{robot}: {text}'})
+
+    # ---- payload jack (limo2): manual jog / re-zero + full sequences, via ~/esp32_jack/jack_server.py
+    def jack_cmd(self, cmd):
+        """jog_up / jog_down: one keep-alive (the browser repeats it while the button is held; the jack server
+        stops the motor 0.4 s after the last one). jog_stop. up / down: full sequence (std_srvs/Trigger).
+        mark_down / mark_up: a person confirms the jack is fully down / up -> saved state 0 / 1."""
+        robot, action = cmd.get('robot'), cmd.get('action')
+        if robot not in JACK_ROBOTS:
+            raise ValueError(f'{robot} has no jack')
+        if action not in JACK_ACTIONS:
+            raise ValueError(f'unknown jack action {action}')
+        if action.startswith('jog_'):
+            self.pub(f'/{robot}/jack_jog', String).publish(String(data=action[4:]))
+            emit({'kind': 'ack', 'id': cmd.get('id'), 'ok': True, 'text': f'{robot}: jog {action[4:]}'})
+            return
+        srv = {'up': 'jack_up', 'down': 'jack_down', 'mark_down': 'jack_mark_down', 'mark_up': 'jack_mark_up'}[action]
+        key = f'/{robot}/{srv}'
+        client = self.jack_clients.get(key)
+        if client is None:
+            client = self.jack_clients[key] = self.node.create_client(Trigger, key)
+        if not client.service_is_ready():
+            raise RuntimeError(f'{key} not available - is the jack server running on {robot}?')
+
+        def done(fut, cid=cmd.get('id')):
+            try:
+                r = fut.result()
+                emit({'kind': 'ack', 'id': cid, 'ok': bool(r.success), 'text': f'{robot}: {r.message}',
+                      **({} if r.success else {'error': f'{robot}: {r.message}'})})
+            except Exception as e:  # noqa: BLE001
+                emit({'kind': 'ack', 'id': cid, 'ok': False, 'error': f'{key} failed: {e}'})
+        client.call_async(Trigger.Request()).add_done_callback(done)
 
     # ---- software E-STOP / release (RMF interrupt + commission, Nav2 cancel)
     def control_publish(self, payloads):

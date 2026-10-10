@@ -69,7 +69,9 @@ export class LiveFleetAdapter implements FleetAdapter {
   private shown = new Map<string, { status: Task['status']; since: number }>(); // paced display stage per task
   private progress = new Map<string, number>(); // robot+plan → furthest route index reached (monotonic)
   private shownTasks = new Map<string, Task>();
-  private manualGoals = new Map<string, Pose>(); // robot → manual Nav2 goal (dashboard frame) until reached / cancelled
+  /** robot → manual Nav2 goal (dashboard frame), shown on the map until that goal has ended.
+   *  prevGoal: newest Nav2 goal id when we sent ours; ours: the id Nav2 gave our goal (first new id seen). */
+  private manualGoals = new Map<string, { pose: Pose; sentAt: number; prevGoal: string | null; ours: string | null }>();
   private routeProgress = new Map<string, { done: number; total: number; robot: string }>(); // task key → nodes
   private unsubs: (() => void)[] = [];
   private tick: ReturnType<typeof setInterval> | undefined;
@@ -288,11 +290,21 @@ export class LiveFleetAdapter implements FleetAdapter {
     const v = t?.odom?.v ?? 0;
     const w = t?.odom?.w ?? 0;
     const moving = online && (Math.abs(v) > MOVING_V || Math.abs(w) > MOVING_W);
-    // a manual Nav2 goal is shown until the robot is there (and has stopped)
-    let navGoal = this.manualGoals.get(spec.id) ?? null;
-    if (navGoal && online && !moving && Math.hypot(pose.x - navGoal.x, pose.y - navGoal.y) < 0.3) {
-      this.manualGoals.delete(spec.id);
-      navGoal = null;
+    // A manual Nav2 goal arrow stays until that goal has ENDED: Nav2 reports it succeeded / aborted / canceled, or a
+    // newer goal (RMF or another manual one) replaced it. Fallbacks for a bridge without Nav2 status: the robot
+    // stopped at the goal, or it never started driving within 15 s (goal rejected); the robot going offline.
+    const mg = this.manualGoals.get(spec.id);
+    let navGoal: Pose | null = mg?.pose ?? null;
+    if (mg) {
+      const nav = t?.nav;
+      if (nav && nav.goal !== mg.prevGoal && !mg.ours && nav.status <= 2) mg.ours = nav.goal;
+      const ended = !!mg.ours && (nav?.goal !== mg.ours || nav.status >= 4);
+      const atGoal = !moving && Math.hypot(pose.x - mg.pose.x, pose.y - mg.pose.y) < 0.35;
+      const neverStarted = !mg.ours && !moving && Date.now() - mg.sentAt > 15_000;
+      if (!online || ended || atGoal || neverStarted) {
+        this.manualGoals.delete(spec.id);
+        navGoal = null;
+      }
     }
     // RMF's plan for this robot: its task route, or (no task) its idle behaviour, e.g. back to the charger.
     const plan = rmf?.plans?.[spec.id];
@@ -525,8 +537,9 @@ export class LiveFleetAdapter implements FleetAdapter {
     return this.manual('initialpose', robot, pose);
   }
   async sendNavGoal(robot: string, pose: Pose) {
+    const prevGoal = useSystem.getState().telemetry?.robots[robot]?.nav?.goal ?? null;
     await this.manual('goal', robot, pose);
-    this.manualGoals.set(robot, pose);
+    this.manualGoals.set(robot, { pose, sentAt: Date.now(), prevGoal, ours: null });
   }
   async cancelNavGoal(robot: string) {
     await this.manual('cancel_goal', robot);

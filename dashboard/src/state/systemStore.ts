@@ -52,6 +52,10 @@ export interface RobotTelemetry {
   odom: { v: number; vx: number; vy: number; w: number } | null;
   battery: { volts: number; soc: number; stale: boolean } | null;
   topics: Record<'odom' | 'scan' | 'amcl_pose' | 'battery', number>;
+  /** Robots with a payload jack only (limo2): latest /<robot>/jack_state; null = never heard from the jack server. */
+  jack?: { state: string; age: number; stale: boolean } | null;
+  /** Newest Nav2 navigate_to_pose goal: short id + GoalStatus (1 accepted, 2 executing, 3 canceling, 4 succeeded, 5 canceled, 6 aborted). */
+  nav?: { goal: string; status: number } | null;
 }
 export interface Telemetry {
   t: number;

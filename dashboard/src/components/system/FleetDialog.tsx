@@ -8,7 +8,8 @@ import { StageTrack } from './StageTrack';
 const toast = (level: EventLevel, message: string) => fleetSink.event({ level, message, at: Date.now() });
 const REACH_EVERY_MS = 5000;
 // Which robots each fleet adapter serves (fleet configs in ~/ros2_fleet/src/*_rmf_fleet).
-const FLEET_ROBOTS: Record<string, string[]> = { limo: ['limo1', 'limo2'], hiwonder: ['hiwonder1', 'hiwonder2'], turtlebot: ['turtlebot1'] };
+// One RMF adapter per Limo since 2026-10-07 (limo1_fleet, limo2_fleet) - keys = FMS names in control-server.mjs
+const FLEET_ROBOTS: Record<string, string[]> = { limo1: ['limo1'], limo2: ['limo2'], hiwonder: ['hiwonder1', 'hiwonder2'], turtlebot: ['turtlebot1'] };
 
 /**
  * One window for starting and stopping the whole system: robot stacks (Fleet_Zenoh.sh) and Open-RMF.
@@ -76,8 +77,10 @@ export function FleetDialog({ onClose }: { onClose: () => void }) {
   const run = async (action: 'start' | 'stop', list: string[]) => {
     if (!list.length) return;
     try {
-      const res = await systemCall<{ job: { id: number } }>(`amr/${action}`, { robots: list });
+      const res = await systemCall<{ job: { id: number }; adapters?: string[] }>(`amr/${action}`, { robots: list });
       toast('info', `${action === 'start' ? 'Starting' : 'Stopping'} ${list.join(', ')}`);
+      // the server stops the adapter of every fleet left without an online robot
+      if (res.adapters?.length) toast('info', `Also stopping the ${res.adapters.map(f => `${f} adapter`).join(', ')} (no robot of that fleet left online)`);
       if (action === 'start' && thenRmf && fmsRunning === 0) pendingRmf.current = res.job.id;
     } catch (e) {
       toast('err', (e as Error).message);
@@ -93,14 +96,15 @@ export function FleetDialog({ onClose }: { onClose: () => void }) {
       toast('err', (e as Error).message);
     }
   };
-  const startAdapter = async (fleet: string) => {
+  const adapterAction = async (fleet: string, action: 'start' | 'stop') => {
     try {
-      await systemCall('fms/start', { components: [fleet] });
-      toast('info', `Starting the ${fleet} fleet adapter`);
+      await systemCall(`fms/${action}`, { components: [fleet] });
+      toast('info', `${action === 'start' ? 'Starting' : 'Stopping'} the ${fleet} fleet adapter`);
     } catch (e) {
       toast('err', (e as Error).message);
     }
   };
+  const scheduleUp = !!fms.schedule?.running && !!fms.dispatcher?.running;
   const stopRmf = async () => {
     try {
       await systemCall('fms/stop', { components: Object.keys(fms) });
@@ -223,27 +227,15 @@ export function FleetDialog({ onClose }: { onClose: () => void }) {
             </span>
           </div>
           <div className="rmf-row">
-            {Object.entries(fms).map(([n, p]) => (
-              <span key={n} className="conn-item" data-tone={p.running ? (p.ready ? 'ok' : 'warn') : 'idle'} title={p.detail}>
-                <span className="dot" />
-                {p.label}
-              </span>
-            ))}
+            {Object.entries(fms)
+              .filter(([, p]) => p.kind === 'core')
+              .map(([n, p]) => (
+                <span key={n} className="conn-item" data-tone={p.running ? (p.ready ? 'ok' : 'warn') : 'idle'} title={p.detail}>
+                  <span className="dot" />
+                  {p.label}
+                </span>
+              ))}
             <span className="grow" />
-            {fmsRunning > 0 &&
-              Object.keys(FLEET_ROBOTS)
-                .filter(f => fms[f] && !fms[f].running && fleetsUp.includes(f))
-                .map(f => (
-                  <button
-                    key={f}
-                    className="btn btn-xs btn-start-fleet"
-                    disabled={snap?.fmsBusy || link !== 'up'}
-                    onClick={() => startAdapter(f)}
-                    title={`${FLEET_ROBOTS[f].filter(online).join(', ')} ${FLEET_ROBOTS[f].filter(online).length === 1 ? 'is' : 'are'} up but cannot get tasks: RMF only bids robots whose fleet adapter runs`}
-                  >
-                    <Play size={12} /> Start {f} adapter
-                  </button>
-                ))}
             {fmsRunning ? (
               <button className="btn btn-xs btn-stop-fleet" disabled={snap?.fmsBusy || link !== 'up'} onClick={stopRmf}>
                 <Square size={11} /> Stop RMF
@@ -259,6 +251,46 @@ export function FleetDialog({ onClose }: { onClose: () => void }) {
               </button>
             )}
           </div>
+          {/* Fleet adapters one by one: RMF only gives tasks to robots whose fleet adapter runs. */}
+          <ul className="adapter-list">
+            {Object.keys(FLEET_ROBOTS)
+              .filter(f => fms[f])
+              .map(f => {
+                const p = fms[f];
+                const up = FLEET_ROBOTS[f].filter(online);
+                const tone = p.running ? (p.ready ? 'ok' : 'warn') : up.length ? 'warn' : 'idle';
+                return (
+                  <li key={f} className="adapter-row">
+                    <span className="conn-item" data-tone={tone} title={p.detail}>
+                      <span className="dot" />
+                      {p.label}
+                    </span>
+                    <span className="muted adapter-robots">
+                      {FLEET_ROBOTS[f].map(r => `${r} ${online(r) ? 'online' : 'off'}`).join(' · ')}
+                      {!p.running && up.length > 0 && ' — robot up but gets no tasks until this adapter runs'}
+                    </span>
+                    {p.running ? (
+                      <button className="btn btn-xs btn-stop-fleet" disabled={snap?.fmsBusy || link !== 'up'} onClick={() => adapterAction(f, 'stop')} title={`Stop only the ${f} fleet adapter: RMF stops giving tasks to ${FLEET_ROBOTS[f].join(', ')}`}>
+                        <Square size={11} /> Stop
+                      </button>
+                    ) : (
+                      <button
+                        className="btn btn-xs btn-start-fleet"
+                        disabled={snap?.fmsBusy || link !== 'up' || !scheduleUp}
+                        onClick={() => adapterAction(f, 'start')}
+                        title={!scheduleUp ? 'Start RMF first (traffic schedule + dispatcher)' : up.length ? `Start the ${f} fleet adapter` : `No ${f} robot is online: the adapter would register no robot`}
+                      >
+                        <Play size={12} /> Start
+                      </button>
+                    )}
+                  </li>
+                );
+              })}
+          </ul>
+          <p className="hint">
+            Start RMF starts the adapters of the fleets with an online robot only. Robots started later get their adapter automatically;
+            stopping robots stops the adapter of a fleet once none of its robots is left online.
+          </p>
 
           {busy && job && (
             <div className="note" data-tone="info">
@@ -278,8 +310,11 @@ export function FleetDialog({ onClose }: { onClose: () => void }) {
           <button className="btn btn-sm" onClick={check} disabled={checking} title="Check Wi-Fi and Zenoh links again">
             <RefreshCw size={14} className={checking ? 'spin' : undefined} />
           </button>
-          <label className="then-rmf" title="When the robots are up, start the traffic schedule, dispatcher and their fleet adapters">
-            <input type="checkbox" checked={thenRmf} onChange={e => setThenRmf(e.target.checked)} disabled={fmsRunning > 0} /> then start RMF
+          <label
+            className="then-rmf"
+            title={fmsRunning > 0 ? 'RMF already runs: the adapters of the robots that come up are started automatically' : 'When the robots are up, start the traffic schedule, dispatcher and the fleet adapters of the robots that came up'}
+          >
+            <input type="checkbox" checked={thenRmf || fmsRunning > 0} onChange={e => setThenRmf(e.target.checked)} disabled={fmsRunning > 0} /> {fmsRunning > 0 ? 'adapters follow the robots' : 'then start RMF'}
           </label>
           <span className="grow" />
           <button className="btn btn-stop-fleet" disabled={busy || !toStop.length || link !== 'up'} onClick={() => run('stop', toStop)}>

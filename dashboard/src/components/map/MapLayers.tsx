@@ -147,7 +147,8 @@ const TaskRoute = memo(function TaskRoute(props: { graph: Graph; nodeIds: string
     <g className={`task-route${pending ? ' pending' : ''}${focused ? ' focused' : ''}`} style={color ? { ['--amr' as string]: color } : undefined}>
       <polyline points={toPoints(pts)} />
       {nodeIds.map((id, i) => {
-        const n = graph.nodes.get(id)!;
+        const n = graph.nodes.get(id);
+        if (!n) return null; // unknown to the map: no stop marker (never crash the page)
         return (
           <g key={`${id}-${i}`} className="task-stop" transform={`translate(${n.x} ${n.y})`}>
             <circle r={0.2} />

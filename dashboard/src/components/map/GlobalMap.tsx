@@ -89,7 +89,13 @@ function SelectBar() {
   return (
     <div className="select-bar anim-drop">
       <span className="select-mode-tag">
-        {mode === 'delivery' ? 'Delivery' : mode === 'single' ? 'Single location' : `Multiple · ${draft.length} task${draft.length === 1 ? '' : 's'}`}
+        {mode === 'delivery'
+          ? 'Delivery'
+          : mode === 'single'
+            ? 'Single location'
+            : mode === 'route'
+              ? `Route · 1 task · ${draft.length} stop${draft.length === 1 ? '' : 's'}`
+              : `Multiple · ${draft.length} task${draft.length === 1 ? '' : 's'}`}
       </span>
       <span className="select-seq">
         {mode === 'delivery'
@@ -97,10 +103,12 @@ function SelectBar() {
             ? `pick-up ${name(draft[0])}` + (draft[1] ? ` → drop-off ${name(draft[1])}` : ' → click the drop-off node')
             : 'Click the pick-up node, then the drop-off node'
           : draft.length
-            ? draft.map(name).join(', ')
+            ? draft.map(name).join(mode === 'route' ? ' → ' : ', ')
             : mode === 'single'
               ? 'Click one location'
-              : 'Click locations — each becomes its own task'}
+              : mode === 'route'
+                ? 'Click the stops in order — one robot visits them all'
+                : 'Click locations — each becomes its own task'}
       </span>
       <button className="btn btn-xs" disabled={!draft.length} onClick={() => removeDraftAt(draft.length - 1)}>
         <Undo2 size={13} /> Undo

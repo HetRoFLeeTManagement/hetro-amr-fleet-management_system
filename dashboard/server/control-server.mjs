@@ -489,6 +489,29 @@ function ensureAdapters(okRobots) {
 }
 let fmsBusy = false;
 
+/**
+ * Robots being stopped → the fleet adapters of fleets with no other robot still online (hiwonder: only when
+ * both Hiwonders are off). An adapter without robots only keeps bidding on stale state. Returns the fleets
+ * whose adapter will be stopped; the stop itself runs in the background (waits for a running FMS action).
+ */
+function stopAdaptersFor(stopping) {
+  const stillUp = r => !stopping.includes(r) && !!telemetry.robots?.[r]?.online;
+  const fleets = [...new Set(stopping.map(r => FLEET_OF[r]).filter(f => f && f in FMS))]
+    .filter(f => !ROBOTS.some(r => FLEET_OF[r] === f && stillUp(r)))
+    .filter(f => findPids(FMS[f].match).length);
+  if (!fleets.length) return [];
+  (async () => {
+    for (let i = 0; i < 40 && fmsBusy; i++) await sleep(500);
+    try {
+      const msgs = await fmsAction('stop', fleets);
+      console.log(`[rmf] robots stopped (${stopping.join(', ')}) → ${msgs.join('; ')}`);
+    } catch (e) {
+      console.log(`[rmf] could not stop the ${fleets.join(', ')} adapter(s): ${e.message}`);
+    }
+  })();
+  return fleets;
+}
+
 async function fmsAction(action, names) {
   if (fmsBusy) throw httpError(409, 'an FMS start/stop is already in progress');
   fmsBusy = true;
@@ -776,6 +799,206 @@ function streamLog(source, req, res) {
     .catch(e => send('status', { state: 'error', message: e.message }));
 }
 
+// ---------------------------------------------------------------- saved task sets (task composer)
+// A set = a name + node names, sent either as one patrol task per node ("each") or as ONE patrol task that
+// visits all nodes in order ("route", one robot). Stored on the laptop so every browser sees the same sets.
+
+const PRESETS_FILE = path.join(ROS2_FLEET, 'dashboard_data/task_presets.json');
+function readPresets() {
+  try {
+    return JSON.parse(fs.readFileSync(PRESETS_FILE, 'utf8')).presets ?? [];
+  } catch {
+    return [];
+  }
+}
+function writePresets(list) {
+  fs.mkdirSync(path.dirname(PRESETS_FILE), { recursive: true });
+  const tmp = `${PRESETS_FILE}.tmp`;
+  fs.writeFileSync(tmp, JSON.stringify({ presets: list }, null, 2));
+  fs.renameSync(tmp, PRESETS_FILE); // atomic: a crash never leaves half a file
+}
+function checkPreset(b) {
+  const name = String(b.name ?? '').trim();
+  const kind = b.kind === 'route' ? 'route' : b.kind === 'each' ? 'each' : null;
+  const places = Array.isArray(b.places) ? b.places.map(String) : [];
+  if (!/^[\p{L}\p{N} _.,()#+-]{1,60}$/u.test(name)) throw httpError(400, 'name: 1-60 letters, digits, spaces or _.,()#+-');
+  if (!kind) throw httpError(400, 'kind must be "each" or "route"');
+  if (!places.length || !places.every(p => PLACE_RE.test(p))) throw httpError(400, `bad places: ${JSON.stringify(b.places)}`);
+  if (kind === 'each' && places.length > 50) throw httpError(400, 'at most 50 tasks per set (RMF batch limit)');
+  if (kind === 'route' && places.length > 100) throw httpError(400, 'at most 100 stops in one route');
+  return { name, kind, places };
+}
+
+// ---------------------------------------------------------------- log recorder (Developer → Save logs)
+// From the moment this server starts, everything the Developer terminals can show is also appended to a
+// recording folder: the laptop logs (launcher jobs, Zenoh router, RMF processes, bridge) and - over SSH, for
+// every robot that is on the Fleet Wi-Fi - the robot stack logs (router, bringup, Nav2, watchdog).
+// "Save logs" packs the recording (+ the current laptop log files) into one .tar.gz.
+
+const REC_ROOT = path.join(LOG_DIR, 'recordings');
+const SAVED_DIR = path.join(LOG_DIR, 'saved_logs');
+const REC_MAX_BYTES = 50 * 1024 * 1024; // per recorded file; chatty logs stop being recorded at 50 MB
+const rec = { dir: null, since: null, files: {}, robots: {}, laptop: new Map() };
+
+function recWrite(name, text) {
+  if (!text) return;
+  const f = (rec.files[name] ??= { bytes: 0, full: false });
+  if (f.full) return;
+  if (f.bytes + text.length > REC_MAX_BYTES) {
+    text = `${text.slice(0, Math.max(0, REC_MAX_BYTES - f.bytes))}\n──── recording of this log stopped at the 50 MB limit ────\n`;
+    f.full = true;
+  }
+  f.bytes += Buffer.byteLength(text);
+  try {
+    fs.appendFileSync(path.join(rec.dir, name), text);
+  } catch {}
+}
+
+/** Laptop files to record: fixed logs + every launcher job log (a new file per start/stop/status job). */
+function recLaptopFiles() {
+  const fixed = [
+    ['laptop_zenoh_router.log', path.join(HOME, 'robust_zenohd.log')],
+    ...Object.keys(FMS).map(n => [`laptop_rmf_${n}.log`, fmsLog(n)]),
+    ['laptop_dashboard_bridge.log', BRIDGE_LOG],
+  ];
+  let jobs = [];
+  try {
+    jobs = fs.readdirSync(LOG_DIR).filter(n => /^fleet_(start|stop|status)_.*\.log$/.test(n)).map(n => ['laptop_launcher_jobs.log', path.join(LOG_DIR, n)]);
+  } catch {}
+  return [...fixed, ...jobs];
+}
+function recLaptopTick() {
+  for (const [name, file] of recLaptopFiles()) {
+    let st;
+    try {
+      st = fs.statSync(file);
+    } catch {
+      continue;
+    }
+    let t = rec.laptop.get(file);
+    if (!t) {
+      // files that existed before the dashboard started: record from their current end (their old part is
+      // added as a full copy when saving); files created later: from their start
+      t = { pos: st.mtimeMs < rec.since ? st.size : 0, partial: '' };
+      rec.laptop.set(file, t);
+      if (name === 'laptop_launcher_jobs.log' && t.pos === 0) recWrite(name, `\n════ ${path.basename(file)} ════\n`);
+    }
+    if (st.size < t.pos) {
+      t.pos = 0; // recreated (process restarted)
+      recWrite(name, `──── ${path.basename(file)} restarted ────\n`);
+    }
+    if (st.size === t.pos) continue;
+    try {
+      const fd = fs.openSync(file, 'r');
+      const buf = Buffer.alloc(Math.min(st.size - t.pos, 8 * 1024 * 1024));
+      fs.readSync(fd, buf, 0, buf.length, t.pos);
+      fs.closeSync(fd);
+      t.pos += buf.length;
+      recWrite(name, stripAnsi(buf.toString('utf8')));
+    } catch {}
+  }
+}
+
+const onFleetSubnet = () => Object.values(os.networkInterfaces()).flat().some(a => a?.family === 'IPv4' && a.address.startsWith(`${SUBNET}.`));
+
+/** Robots: one SSH tail of all four stack logs per robot; retried every 30 s while a robot is off. */
+let recSearching = false;
+async function recRobotsTick() {
+  const want = ROBOTS.filter(r => WS_OF[r] && USER_OF[r] && rec.robots[r]?.state !== 'recording');
+  for (const r of ROBOTS) if (!WS_OF[r] || !USER_OF[r]) rec.robots[r] = { state: 'not in fleet_common.sh' };
+  if (!want.length || recSearching) return;
+  // never sweep 192.168.0.0/24 from another network (e.g. the college Wi-Fi)
+  if (!onFleetSubnet()) {
+    for (const r of want) rec.robots[r] = { state: 'waiting: laptop not on the Fleet Wi-Fi' };
+    return;
+  }
+  recSearching = true;
+  try {
+    const rep = await reach();
+    for (const r of want) {
+      const ip = rep.robots[r]?.ip;
+      if (!ip) {
+        rec.robots[r] = { state: 'waiting: not on the Fleet Wi-Fi' };
+        continue;
+      }
+      const files = Object.keys(ROBOT_LOGS).map(k => `${WS_OF[r]}/zenoh_logs/${k}.log`).join(' ');
+      const tailCmd = `timeout 21600 tail -n 0 -q -F -v ${files}`;
+      const remote = CTR_OF[r] && CTR_OF[r] !== 'native' ? `docker exec ${CTR_OF[r]} ${tailCmd}` : tailCmd;
+      const child = spawn('bash', ['-c', 'source "$1"; load_credentials >/dev/null 2>&1; rsh "$2" "$3" "$4"', '_', FLEET_COMMON, r, ip, remote], {
+        stdio: ['ignore', 'pipe', 'ignore'],
+      });
+      rec.robots[r] = { state: 'recording', ip, since: Date.now() };
+      let cur = 'stack';
+      let partial = '';
+      child.stdout.on('data', d => {
+        const text = partial + d;
+        const cut = text.lastIndexOf('\n');
+        partial = text.slice(cut + 1);
+        for (const line of text.slice(0, cut + 1).split('\n')) {
+          const m = line.match(/^==> .*\/zenoh_logs\/(\w+)\.log <==$/); // tail -v header: which file follows
+          if (m) cur = m[1];
+          else if (line) recWrite(`${r}_${cur}.log`, `${stripAnsi(line)}\n`);
+        }
+      });
+      child.on('exit', () => {
+        rec.robots[r] = { state: 'reconnecting (SSH closed)' };
+      });
+    }
+  } catch (e) {
+    for (const r of want) rec.robots[r] = { state: `waiting: ${e.message}` };
+  } finally {
+    recSearching = false;
+  }
+}
+
+function recStart() {
+  rec.since = Date.now();
+  rec.dir = path.join(REC_ROOT, `session_${new Date(rec.since).toISOString().replace(/[:.]/g, '-').slice(0, 19)}`);
+  fs.mkdirSync(rec.dir, { recursive: true });
+  setInterval(recLaptopTick, 1000);
+  recRobotsTick();
+  setInterval(recRobotsTick, 30_000);
+  console.log(`recording terminal logs to ${rec.dir}`);
+}
+
+function savedList() {
+  try {
+    return fs
+      .readdirSync(SAVED_DIR)
+      .filter(n => /^fleet_logs_[\w-]+\.tar\.gz$/.test(n))
+      .map(n => ({ name: n, bytes: fs.statSync(path.join(SAVED_DIR, n)).size, at: fs.statSync(path.join(SAVED_DIR, n)).mtimeMs }))
+      .sort((a, b) => b.at - a.at)
+      .slice(0, 10);
+  } catch {
+    return [];
+  }
+}
+function recStatus() {
+  const files = Object.entries(rec.files).map(([name, f]) => ({ name, bytes: f.bytes, full: f.full }));
+  return { dir: rec.dir, since: rec.since, totalBytes: files.reduce((a, f) => a + f.bytes, 0), files, robots: rec.robots, saved: savedList(), savedDir: SAVED_DIR };
+}
+async function recSave() {
+  recLaptopTick(); // flush what is new
+  // full copies of the current laptop logs (also the part written before the dashboard started)
+  const cur = path.join(rec.dir, 'current_laptop_log_files');
+  fs.mkdirSync(cur, { recursive: true });
+  for (const [, file] of recLaptopFiles()) try { fs.copyFileSync(file, path.join(cur, path.basename(file))); } catch {}
+  fs.writeFileSync(path.join(rec.dir, 'README.txt'),
+    `Fleet dashboard log recording\nrecording since: ${new Date(rec.since).toString()}\nsaved:           ${new Date().toString()}\n` +
+    `robots: ${JSON.stringify(rec.robots, null, 1)}\n\nlaptop_*.log = laptop processes since the dashboard started; <robot>_<log>.log = robot stack logs\n` +
+    `(only while the robot was on the Fleet Wi-Fi); current_laptop_log_files/ = full copies at save time.\n`);
+  fs.mkdirSync(SAVED_DIR, { recursive: true });
+  const name = `fleet_logs_${new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19)}.tar.gz`;
+  const out = path.join(SAVED_DIR, name);
+  const code = await new Promise(resolve => {
+    const t = spawn('tar', ['-czf', out, '-C', REC_ROOT, path.basename(rec.dir)], { stdio: 'ignore' });
+    t.on('exit', resolve);
+    t.on('error', () => resolve(-1));
+  });
+  if (code !== 0) throw httpError(500, `tar failed (${code})`);
+  return { name, path: out, bytes: fs.statSync(out).size };
+}
+
 // ---------------------------------------------------------------- HTTP + SSE
 
 const clients = new Set();
@@ -803,7 +1026,7 @@ async function body(req) {
   let s = '';
   for await (const chunk of req) {
     s += chunk;
-    if (s.length > 10_000) throw httpError(413, 'body too large');
+    if (s.length > 20_000) throw httpError(413, 'body too large');
   }
   return s ? JSON.parse(s) : {};
 }
@@ -867,6 +1090,40 @@ const server = http.createServer(async (req, res) => {
         streamLog(url.searchParams.get('source') ?? '', req, res);
         return;
       }
+      case 'GET /api/logs/recording':
+        return send(200, recStatus());
+      case 'POST /api/logs/save': {
+        if (!ALLOW_LAN && !isLocal(req)) throw httpError(403, 'saving logs is only available on the hub laptop');
+        const saved = await recSave();
+        return send(200, { ...saved, text: `Logs saved: ${saved.path}` });
+      }
+      case 'GET /api/logs/download': {
+        if (!ALLOW_LAN && !isLocal(req)) throw httpError(403, 'log downloads are only available on the hub laptop');
+        const name = url.searchParams.get('file') ?? '';
+        if (!/^fleet_logs_[\w-]+\.tar\.gz$/.test(name)) throw httpError(400, 'bad file name');
+        const file = path.join(SAVED_DIR, name);
+        if (!fs.existsSync(file)) throw httpError(404, 'no such saved log');
+        res.writeHead(200, { 'content-type': 'application/gzip', 'content-disposition': `attachment; filename="${name}"`, 'content-length': fs.statSync(file).size });
+        fs.createReadStream(file).pipe(res);
+        return;
+      }
+      case 'GET /api/presets':
+        return send(200, { presets: readPresets() });
+      case 'POST /api/presets': {
+        const p = checkPreset(await body(req));
+        const list = readPresets().filter(x => x.name.toLowerCase() !== p.name.toLowerCase()); // same name = replace
+        const saved = { id: `set_${Date.now().toString(36)}`, ...p, savedAt: Date.now() };
+        writePresets([...list, saved]);
+        return send(200, { preset: saved, text: `Saved "${p.name}" (${p.kind === 'each' ? `${p.places.length} tasks` : `1 task, ${p.places.length} stops`})` });
+      }
+      case 'POST /api/presets/delete': {
+        const b = await body(req);
+        const list = readPresets();
+        const next = list.filter(x => x.id !== String(b.id ?? ''));
+        if (next.length === list.length) throw httpError(404, 'no such set');
+        writePresets(next);
+        return send(200, { text: 'Set deleted' });
+      }
       case 'GET /api/telemetry':
         return send(200, telemetry);
       case 'GET /api/rmf':
@@ -896,6 +1153,18 @@ const server = http.createServer(async (req, res) => {
         const ack = await bridgeCommand({ cmd, robot, ...args });
         return send(200, { text: ack.text });
       }
+      case 'POST /api/jack': {
+        // limo2 screw jack (jack_server.py): jog_up/jog_down keep-alives while a button is held, jog_stop,
+        // full up/down sequences, mark_down/mark_up after a person checked the jack. Local browsers only.
+        const b = await body(req);
+        const robot = String(b.robot ?? '');
+        const action = String(b.action ?? '');
+        if (!['limo2'].includes(robot)) throw httpError(400, 'robot has no jack');
+        if (!['jog_up', 'jog_down', 'jog_stop', 'up', 'down', 'mark_down', 'mark_up'].includes(action)) throw httpError(400, 'bad jack action');
+        // full sequences can take ~7 s (settle wait + 3.5 s move): give the bridge time to answer
+        const ack = await bridgeCommand({ cmd: 'jack', robot, action }, ['up', 'down'].includes(action) ? 15000 : 5000);
+        return send(200, { text: ack.text });
+      }
       case 'POST /api/estop':
       case 'POST /api/estop/release': {
         const b = await body(req);
@@ -917,7 +1186,11 @@ const server = http.createServer(async (req, res) => {
       case 'POST /api/amr/status': {
         const b = await body(req);
         const action = url.pathname.split('/').pop();
-        return send(202, { job: runFleet(action, pickRobots(b.robots)) });
+        const robots = pickRobots(b.robots);
+        const job = runFleet(action, robots);
+        // stopping robots also stops the adapters of fleets left without an online robot
+        const adapters = action === 'stop' ? stopAdaptersFor(robots) : [];
+        return send(202, { job, adapters });
       }
       case 'POST /api/fms/start':
       case 'POST /api/fms/stop': {
@@ -943,4 +1216,5 @@ server.listen(PORT, HOST, () => {
   console.log(`logs: ${LOG_DIR}${ALLOW_LAN ? '  (LAN control ENABLED)' : ''}`);
   checkLaptopRouter();
   startBridge();
+  recStart();
 });

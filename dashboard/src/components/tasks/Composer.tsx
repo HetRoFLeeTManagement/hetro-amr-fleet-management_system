@@ -1,10 +1,10 @@
-import { ArrowDownUp, Layers, List, MapPin, MousePointerClick, Package, PlayCircle, Route, Search, Target, X } from 'lucide-react';
+import { ArrowDown, ArrowDownUp, ArrowUp, Bookmark, FolderOpen, Layers, List, MapPin, MousePointerClick, Package, PlayCircle, Route, Save, Search, Target, Trash, Waypoints, X } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { nodeLabel, type TaskSpec } from '../../core/models';
 import { WMS_DEMO_FALLBACK, type WmsDemoTask } from '../../core/wmsDemo';
 import { fleetSink, useFleet } from '../../state/fleetStore';
 import { useAdapter, useNodeName } from '../../state/hooks';
-import { fetchJson, useSystem } from '../../state/systemStore';
+import { fetchJson, systemCall, useSystem } from '../../state/systemStore';
 import { useUi, type ComposeMode } from '../../state/uiStore';
 import { useConfirm } from '../common/Confirm';
 
@@ -16,8 +16,141 @@ const MODES: { mode: ComposeMode; label: string; icon: typeof Target; hint: stri
     icon: Layers,
     hint: 'Every location you pick becomes its own task (N locations = N tasks). RMF auctions each one separately, so you can watch fleet-wise bidding and allocation.',
   },
+  {
+    mode: 'route',
+    label: 'One task, many stops',
+    icon: Waypoints,
+    hint: 'All picked locations form ONE patrol task: RMF gives the whole task to a single robot, which visits the stops in this order.',
+  },
+  { mode: 'saved', label: 'Saved sets', icon: Bookmark, hint: 'Task sets you saved. Pick one and send it with one button — e.g. 40 locations as 40 tasks, or a route as one task.' },
   { mode: 'demo', label: 'Demo tasks', icon: PlayCircle, hint: 'The demo tasks of wms_v2.py, sent exactly like running the script: one patrol request per task.' },
 ];
+
+// ---- saved task sets (stored on the hub laptop by the control server: ~/ros2_fleet/dashboard_data/task_presets.json)
+export interface TaskPreset {
+  id: string;
+  name: string;
+  /** each: one patrol task per place · route: ONE patrol task visiting all places in order */
+  kind: 'each' | 'route';
+  places: string[];
+  savedAt: number;
+}
+const PRESETS_EVENT = 'fms-presets-changed';
+function usePresets() {
+  const [list, setList] = useState<TaskPreset[] | null>(null);
+  const [error, setError] = useState('');
+  useEffect(() => {
+    const load = () =>
+      fetchJson<{ presets: TaskPreset[] }>('presets')
+        .then(d => {
+          setList(d.presets);
+          setError('');
+        })
+        .catch(e => setError((e as Error).message));
+    load();
+    window.addEventListener(PRESETS_EVENT, load);
+    return () => window.removeEventListener(PRESETS_EVENT, load);
+  }, []);
+  return { list, error };
+}
+const presetsChanged = () => window.dispatchEvent(new Event(PRESETS_EVENT));
+const presetSize = (p: TaskPreset) => (p.kind === 'each' ? `${p.places.length} task${p.places.length === 1 ? '' : 's'}` : `1 task · ${p.places.length} stops`);
+
+/** Save the current pick as a named set (multiple → "each", route → "route"). */
+function SaveSet() {
+  const draft = useUi(s => s.draft);
+  const mode = useUi(s => s.composeMode);
+  const nodes = useFleet(s => s.map?.nodes ?? []);
+  const [name, setName] = useState('');
+  const [busy, setBusy] = useState(false);
+  if (!draft.length || (mode !== 'multi' && mode !== 'route')) return null;
+  const save = async () => {
+    setBusy(true);
+    try {
+      const places = draft.map(id => nodes.find(n => n.id === id)?.name ?? id);
+      const r = await systemCall<{ text: string }>('presets', { name: name.trim(), kind: mode === 'route' ? 'route' : 'each', places });
+      fleetSink.event({ level: 'ok', message: r.text, at: Date.now() });
+      setName('');
+      presetsChanged();
+    } catch (e) {
+      fleetSink.event({ level: 'err', message: `Set not saved: ${(e as Error).message}`, at: Date.now() });
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <div className="save-set">
+      <input
+        value={name}
+        onChange={e => setName(e.target.value)}
+        onKeyDown={e => e.key === 'Enter' && name.trim() && save()}
+        placeholder={mode === 'route' ? 'Name this route, e.g. Aisle round' : `Name these ${draft.length} tasks, e.g. Morning patrol`}
+        maxLength={60}
+        aria-label="Name of the task set"
+      />
+      <button className="btn btn-sm" disabled={!name.trim() || busy} onClick={save} title="Saved on the hub laptop — every browser sees it under Saved sets">
+        <Save size={14} /> Save set
+      </button>
+    </div>
+  );
+}
+
+/** Saved mode: pick a set to send; load it to edit; delete. */
+function SavedSets({ picked, setPicked, presets }: { picked: string | null; setPicked: (id: string | null) => void; presets: ReturnType<typeof usePresets> }) {
+  const confirm = useConfirm();
+  const nodes = useFleet(s => s.map?.nodes ?? []);
+  const names = useMemo(() => new Set(nodes.map(n => n.name)), [nodes]);
+  const { list, error } = presets;
+  if (error) return <div className="note" data-tone="err">Saved sets not available: {error}</div>;
+  if (!list) return <p className="hint">Loading saved sets…</p>;
+  if (!list.length)
+    return <p className="hint">No saved sets yet. Pick locations in “Multiple locations” or “One task, many stops”, then use “Save set”.</p>;
+  const load = (p: TaskPreset) => {
+    const ui = useUi.getState();
+    ui.setComposeMode(p.kind === 'route' ? 'route' : 'multi');
+    useUi.setState({ draft: p.places.map(n => nodes.find(x => x.name === n)?.id).filter((x): x is string => !!x) });
+  };
+  const del = async (p: TaskPreset) => {
+    if (!(await confirm({ title: `Delete the set “${p.name}”?`, confirmLabel: 'Delete', danger: true, body: <p>{presetSize(p)}: {p.places.join(', ')}</p> }))) return;
+    try {
+      await systemCall('presets/delete', { id: p.id });
+      if (picked === p.id) setPicked(null);
+      presetsChanged();
+    } catch (e) {
+      fleetSink.event({ level: 'err', message: (e as Error).message, at: Date.now() });
+    }
+  };
+  return (
+    <ul className="preset-list">
+      {[...list]
+        .sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }))
+        .map(p => {
+          const unknown = p.places.filter(n => !names.has(n));
+          return (
+            <li key={p.id} className={`preset${picked === p.id ? ' picked' : ''}${unknown.length ? ' bad' : ''}`}>
+              <label className="preset-main" title={unknown.length ? `Not in the nav graph: ${unknown.join(', ')}` : undefined}>
+                <input type="radio" name="preset" checked={picked === p.id} onChange={() => setPicked(p.id)} disabled={unknown.length > 0} />
+                <span className="preset-name">{p.name}</span>
+                <span className="pill" data-tone={p.kind === 'route' ? 'info' : 'idle'}>{presetSize(p)}</span>
+              </label>
+              <span className="preset-places">
+                {p.places.map(n => (/^\d+$/.test(n) ? `WP ${n}` : n)).join(p.kind === 'route' ? ' → ' : ', ')}
+                {unknown.length > 0 && <span className="demo-warn"> · {unknown.length} not in graph</span>}
+              </span>
+              <span className="preset-actions">
+                <button className="btn-link" onClick={() => load(p)} title="Open it in the editor to change it (save again under the same name to replace it)">
+                  <FolderOpen size={12} /> Edit
+                </button>
+                <button className="btn-link danger" onClick={() => del(p)}>
+                  <Trash size={12} /> Delete
+                </button>
+              </span>
+            </li>
+          );
+        })}
+    </ul>
+  );
+}
 
 /** Item types an operator can send. The operator only says WHAT to move: each fleet adapter's capability check
  *  decides whether it bids (limo2_fleet: screw jack → pallet only), and the winner uses its own mechanism -
@@ -66,7 +199,7 @@ function WaypointPicker() {
               onMouseEnter={() => setHover(n.id)}
               onMouseLeave={() => setHover(null)}
             >
-              {order >= 0 && mode === 'multi' && <span className="chip-order">{order + 1}</span>}
+              {order >= 0 && (mode === 'multi' || mode === 'route') && <span className="chip-order">{order + 1}</span>}
               {order >= 0 && mode === 'delivery' && <span className="chip-order">{order === 0 ? 'P' : 'D'}</span>}
               {n.name}
             </button>
@@ -142,10 +275,15 @@ function PayloadForm({ sku, setSku }: { sku: string; setSku: (s: string) => void
 function Selection() {
   const draft = useUi(s => s.draft);
   const mode = useUi(s => s.composeMode);
-  const { removeDraftAt } = useUi.getState();
+  const { removeDraftAt, moveDraft } = useUi.getState();
   const name = useNodeName();
+  const route = mode === 'route';
   if (!draft.length)
-    return <p className="hint">{mode === 'single' ? 'Pick one location.' : 'Pick the locations. Each one becomes a separate task.'}</p>;
+    return (
+      <p className="hint">
+        {mode === 'single' ? 'Pick one location.' : route ? 'Pick the stops in the order the robot should visit them.' : 'Pick the locations. Each one becomes a separate task.'}
+      </p>
+    );
   return (
     <div className="sequence">
       <ol className="seq-list">
@@ -153,9 +291,19 @@ function Selection() {
           <li key={id} className="seq-item anim-rise">
             <span className="seq-idx">{i + 1}</span>
             <span className="seq-name">
-              {mode === 'multi' ? `Task ${i + 1} · ` : ''}
+              {mode === 'multi' ? `Task ${i + 1} · ` : route ? `Stop ${i + 1} · ` : ''}
               {name(id)}
             </span>
+            {route && (
+              <>
+                <button className="icon-btn" aria-label={`Move ${name(id)} earlier`} disabled={i === 0} onClick={() => moveDraft(i, -1)}>
+                  <ArrowUp size={13} />
+                </button>
+                <button className="icon-btn" aria-label={`Move ${name(id)} later`} disabled={i === draft.length - 1} onClick={() => moveDraft(i, 1)}>
+                  <ArrowDown size={13} />
+                </button>
+              </>
+            )}
             <button className="icon-btn" aria-label={`Remove ${name(id)}`} onClick={() => removeDraftAt(i)}>
               <X size={14} />
             </button>
@@ -163,7 +311,9 @@ function Selection() {
         ))}
       </ol>
       <div className="seq-meta">
-        {draft.length} location{draft.length === 1 ? '' : 's'} → {draft.length} task{draft.length === 1 ? '' : 's'}
+        {route
+          ? `${draft.length} stop${draft.length === 1 ? '' : 's'} → 1 task for one robot`
+          : `${draft.length} location${draft.length === 1 ? '' : 's'} → ${draft.length} task${draft.length === 1 ? '' : 's'}`}
       </div>
     </div>
   );
@@ -235,6 +385,10 @@ export function Composer({ onClose }: { onClose: () => void }) {
   const nodes = useFleet(s => s.map?.nodes ?? []);
   const demo = useDemoTasks();
   const [picked, setPicked] = useState<Set<string>>(new Set());
+  const presets = usePresets();
+  const [pickedSet, setPickedSet] = useState<string | null>(null);
+  const preset = mode === 'saved' ? presets.list?.find(p => p.id === pickedSet) : undefined;
+  const idOf = (place: string) => nodes.find(n => n.name === place)?.id ?? place;
   const [busy, setBusy] = useState(false);
   const [sku, setSku] = useState(ITEM_TYPES[0].sku);
   const delivery = mode === 'delivery';
@@ -253,8 +407,19 @@ export function Composer({ onClose }: { onClose: () => void }) {
     : mode === 'demo'
       ? (demo?.tasks ?? [])
           .filter(t => picked.has(t.prefix))
-          .map(t => ({ type: 'patrol', prefix: t.prefix, nodeIds: t.places.map(p => nodes.find(n => n.name === p)?.id ?? p) }))
-      : draft.map(id => ({ type: 'patrol', nodeIds: [id] }));
+          .map(t => ({ type: 'patrol', prefix: t.prefix, nodeIds: t.places.map(idOf) }))
+      : mode === 'saved'
+        ? !preset
+          ? []
+          : preset.kind === 'route'
+            ? [{ type: 'patrol', prefix: 'route', nodeIds: preset.places.map(idOf) }]
+            : preset.places.map(p => ({ type: 'patrol', nodeIds: [idOf(p)] }))
+        : mode === 'route'
+          ? draft.length
+            ? [{ type: 'patrol', prefix: 'route', nodeIds: draft }]
+            : []
+          : draft.map(id => ({ type: 'patrol', nodeIds: [id] }));
+  const isRoute = mode === 'route' || preset?.kind === 'route';
 
   const review = async () => {
     if (!specs.length) return;
@@ -265,7 +430,10 @@ export function Composer({ onClose }: { onClose: () => void }) {
       body: (
         <dl className="preview">
           <dt>Mode</dt>
-          <dd>{delivery ? 'Delivery (pick & place)' : info.label}{all ? ' · all (same as python3 wms_v2.py)' : ''}</dd>
+          <dd>
+            {delivery ? 'Delivery (pick & place)' : preset ? `Saved set “${preset.name}” (${presetSize(preset)})` : info.label}
+            {all ? ' · all (same as python3 wms_v2.py)' : ''}
+          </dd>
           <dt>Tasks</dt>
           <dd className="preview-list">
             {specs.map((s, i) => (
@@ -278,13 +446,17 @@ export function Composer({ onClose }: { onClose: () => void }) {
           <dd>
             {delivery
               ? `delivery · payload “${sku}” · requester “wms”`
-              : 'patrol · rounds 1 · requester “wms” · one request per task'}
+              : isRoute
+                ? `patrol · rounds 1 · requester “wms” · ONE request visiting ${specs[0]?.nodeIds.length ?? 0} places in order`
+                : 'patrol · rounds 1 · requester “wms” · one request per task'}
           </dd>
           <dt>Dispatch</dt>
           <dd>
             {delivery
               ? `RMF auctions it; only fleets that can carry “${sku}” bid (${ITEM_TYPES.find(t => t.sku === sku)?.carriedBy ?? '—'})`
-              : 'RMF auctions each task between the fleets · lowest cost wins'}
+              : isRoute
+                ? 'RMF auctions the whole route as one task · the winning robot drives all stops'
+                : 'RMF auctions each task between the fleets · lowest cost wins'}
           </dd>
         </dl>
       ),
@@ -293,11 +465,13 @@ export function Composer({ onClose }: { onClose: () => void }) {
     setBusy(true);
     try {
       const origin = mode === 'demo' ? 'demo' : 'operator';
+      if (specs.length > 50) throw new Error('at most 50 tasks per batch');
       const ids = adapter.submitTasks ? await adapter.submitTasks(specs, origin) : await Promise.all(specs.map(s => adapter.submitTask(s)));
       setTasksView('tasks');
       setFocusedTask(ids.length === 1 ? ids[0] : null);
       useUi.getState().clearDraft();
       setPicked(new Set());
+      setPickedSet(null);
       onClose();
     } catch (err) {
       fleetSink.event({ level: 'err', message: `Tasks not sent: ${err instanceof Error ? err.message : String(err)}`, at: Date.now() });
@@ -337,7 +511,7 @@ export function Composer({ onClose }: { onClose: () => void }) {
           </button>
         </div>
         {!delivery && (
-          <div className="seg seg-3" role="tablist" aria-label="Task generation mode">
+          <div className="seg seg-modes" role="tablist" aria-label="Task generation mode">
             {MODES.map(m => (
               <button key={m.mode} className="seg-btn" role="tab" aria-selected={mode === m.mode} onClick={() => setComposeMode(m.mode)}>
                 <m.icon size={14} /> {m.label}
@@ -359,6 +533,8 @@ export function Composer({ onClose }: { onClose: () => void }) {
 
         {mode === 'demo' ? (
           <DemoPicker picked={picked} setPicked={setPicked} list={demo} />
+        ) : mode === 'saved' ? (
+          <SavedSets picked={pickedSet} setPicked={setPickedSet} presets={presets} />
         ) : (
           <>
             <div className="seg" role="tablist" aria-label="How to pick locations">
@@ -377,7 +553,9 @@ export function Composer({ onClose }: { onClose: () => void }) {
                     ? 'Click the pick-up node, then the drop-off node. A third click replaces the drop-off.'
                     : mode === 'single'
                       ? 'Click a location on the map. Clicking another one replaces it.'
-                      : 'Click locations on the map; each becomes its own task. Click again to remove.'}
+                      : mode === 'route'
+                        ? 'Click the stops on the map in visiting order. Click again to remove.'
+                        : 'Click locations on the map; each becomes its own task. Click again to remove.'}
                 </p>
               </div>
             ) : (
@@ -389,7 +567,10 @@ export function Composer({ onClose }: { onClose: () => void }) {
                 <PayloadForm sku={sku} setSku={setSku} />
               </>
             ) : (
-              <Selection />
+              <>
+                <Selection />
+                <SaveSet />
+              </>
             )}
           </>
         )}
@@ -399,7 +580,15 @@ export function Composer({ onClose }: { onClose: () => void }) {
             Cancel
           </button>
           <button className="btn btn-primary" disabled={!specs.length || busy} onClick={review}>
-            {busy ? 'Sending…' : delivery ? 'Review & send delivery' : specs.length > 1 ? `Review & send ${specs.length} tasks` : 'Review & send'}
+            {busy
+              ? 'Sending…'
+              : delivery
+                ? 'Review & send delivery'
+                : isRoute
+                  ? 'Review & send route (1 task)'
+                  : specs.length > 1
+                    ? `Review & send ${specs.length} tasks`
+                    : 'Review & send'}
           </button>
         </div>
       </div>
