@@ -2,6 +2,7 @@ import { Columns2, Download, Eraser, Grid2x2, Loader2, Pause, Play, Save, Search
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { fetchJson, systemCall, useSystem } from '../../state/systemStore';
 import { fleetSink } from '../../state/fleetStore';
+import { VdaTrace } from '../dev/VdaTrace';
 
 interface Source {
   id: string;
@@ -12,6 +13,9 @@ interface Source {
 type StreamState = { state: 'connecting' | 'live' | 'waiting' | 'error' | 'ended'; message: string };
 
 const MAX_LINES = 3000;
+/** Not a log file: the live VDA 5050 JSON <-> ROS conversion view (VDA mode only). */
+const TRACE_ID = 'vda:trace';
+const TRACE_LABEL = 'VDA 5050 conversion (live)';
 const LAYOUTS = { 1: Square, 2: Columns2, 4: Grid2x2 } as const;
 type Layout = keyof typeof LAYOUTS;
 
@@ -173,6 +177,7 @@ export function Terminals({ onClose }: { onClose: () => void }) {
   const [focus, setFocus] = useState(0);
   const [layout, setLayout] = useState<Layout>(2);
   const telemetry = useSystem(s => s.telemetry);
+  const mode = useSystem(s => s.snap?.mode ?? null);
   const connect = useSystem(s => s.connect);
   useEffect(() => connect(), [connect]);
 
@@ -201,6 +206,7 @@ export function Terminals({ onClose }: { onClose: () => void }) {
     return [...g.entries()];
   }, [sources]);
   const label = (id: string) => {
+    if (id === TRACE_ID) return TRACE_LABEL;
     const s = sources.find(x => x.id === id);
     return s ? (s.group === 'Laptop' ? s.label : `${s.group} · ${s.label}`) : id;
   };
@@ -257,6 +263,11 @@ export function Terminals({ onClose }: { onClose: () => void }) {
                     {group}
                     {online !== undefined && <span className="pill" data-tone={online ? 'ok' : 'idle'}>{online ? 'online' : 'off'}</span>}
                   </div>
+                  {group === 'Laptop' && mode === 'vda' && (
+                    <button className={`terms-src vt-src${open.includes(TRACE_ID) ? ' open' : ''}`} onClick={() => show(TRACE_ID)} title="Live samples of what the VDA 5050 bridge converts: robot JSON → ROS and ROS → robot JSON">
+                      {TRACE_LABEL}
+                    </button>
+                  )}
                   {list.map(s => (
                     <button key={s.id} className={`terms-src${open.includes(s.id) ? ' open' : ''}`} disabled={!s.available} onClick={() => show(s.id)} title={s.available ? undefined : 'no log yet'}>
                       {s.label}
@@ -267,9 +278,24 @@ export function Terminals({ onClose }: { onClose: () => void }) {
             })}
           </nav>
           <div className={`terms-grid layout-${layout}`}>
-            {panes.map((id, i) => (
-              <Terminal key={id} source={id} label={label(id)} focused={i === focus} onFocus={() => setFocus(i)} onClose={() => close(i)} />
-            ))}
+            {panes.map((id, i) =>
+              id === TRACE_ID ? (
+                <section key={id} className={`term vt-pane${i === focus ? ' focused' : ''}`} onMouseDown={() => setFocus(i)}>
+                  <header className="term-head">
+                    <span className="term-dot" data-state="live" />
+                    <span className="term-title">{TRACE_LABEL}</span>
+                    <button className="icon-btn" title="Close" onClick={() => close(i)}>
+                      <X size={14} />
+                    </button>
+                  </header>
+                  <div className="vt-pane-body">
+                    <VdaTrace />
+                  </div>
+                </section>
+              ) : (
+                <Terminal key={id} source={id} label={label(id)} focused={i === focus} onFocus={() => setFocus(i)} onClose={() => close(i)} />
+              ),
+            )}
             {!panes.length && (
               <div className="empty">
                 <strong>Pick a process on the left</strong>

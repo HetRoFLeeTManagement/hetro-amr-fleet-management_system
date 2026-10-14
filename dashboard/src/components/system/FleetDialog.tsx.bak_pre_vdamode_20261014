@@ -1,0 +1,330 @@
+import { Loader2, Play, Power, RefreshCw, Square, Wifi, WifiOff } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
+import type { EventLevel } from '../../core/models';
+import { fleetSink } from '../../state/fleetStore';
+import { fetchReach, jobRunning, stackHealth, systemCall, useSystem, type ReachReport } from '../../state/systemStore';
+import { StageTrack } from './StageTrack';
+
+const toast = (level: EventLevel, message: string) => fleetSink.event({ level, message, at: Date.now() });
+const REACH_EVERY_MS = 5000;
+// Which robots each fleet adapter serves (fleet configs in ~/ros2_fleet/src/*_rmf_fleet).
+// One RMF adapter per Limo since 2026-10-07 (limo1_fleet, limo2_fleet) - keys = FMS names in control-server.mjs
+const FLEET_ROBOTS: Record<string, string[]> = { limo1: ['limo1'], limo2: ['limo2'], hiwonder: ['hiwonder1', 'hiwonder2'], turtlebot: ['turtlebot1'] };
+
+/**
+ * One window for starting and stopping the whole system: robot stacks (Fleet_Zenoh.sh) and Open-RMF.
+ * Each robot shows whether it is on the Fleet Wi-Fi and linked to the laptop Zenoh router, and has its own
+ * Start / Stop; ticked robots can be started or stopped together.
+ */
+export function FleetDialog({ onClose }: { onClose: () => void }) {
+  const link = useSystem(s => s.link);
+  const snap = useSystem(s => s.snap);
+  const telemetry = useSystem(s => s.telemetry);
+  const connect = useSystem(s => s.connect);
+  useEffect(() => connect(), [connect]);
+
+  const [reach, setReach] = useState<ReachReport | null>(null);
+  const [checking, setChecking] = useState(false);
+  const [reachErr, setReachErr] = useState('');
+  const [sel, setSel] = useState<string[] | null>(null);
+  const [thenRmf, setThenRmf] = useState(true);
+  const pendingRmf = useRef<number | null>(null); // job id after which RMF should start
+
+  const check = async () => {
+    setChecking(true);
+    try {
+      setReach(await fetchReach());
+      setReachErr('');
+    } catch (e) {
+      setReachErr((e as Error).message);
+    } finally {
+      setChecking(false);
+    }
+  };
+  useEffect(() => {
+    check();
+    const id = setInterval(check, REACH_EVERY_MS); // routers linking up show live while robots start
+    return () => clearInterval(id);
+  }, []);
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [onClose]);
+
+  const robots = Object.keys(snap?.robots ?? reach?.robots ?? {});
+  const online = (r: string) => !!telemetry?.robots[r]?.online;
+  const running = (r: string) => online(r) || !!reach?.robots[r]?.zenohLinked || (snap?.robots[r]?.status?.processes ?? 0) > 0;
+  const onWifi = (r: string) => !!reach?.robots[r]?.wifi;
+  const busy = jobRunning(snap);
+  const job = snap?.job;
+
+  // Default selection: every robot that is on the Wi-Fi.
+  useEffect(() => {
+    if (!sel && reach) setSel(robots.filter(onWifi));
+  }, [reach]); // eslint-disable-line react-hooks/exhaustive-deps
+  const selected = (sel ?? []).filter(r => onWifi(r) || running(r));
+  const toStart = selected.filter(r => onWifi(r) && !running(r));
+  const toStop = selected.filter(running);
+  const toggle = (r: string) => setSel(selected.includes(r) ? selected.filter(x => x !== r) : [...selected, r]);
+
+  // RMF processes
+  const fms = snap?.fms ?? {};
+  const fmsRunning = Object.values(fms).filter(p => p.running).length;
+  const fleetsUp = Object.keys(FLEET_ROBOTS).filter(f => FLEET_ROBOTS[f].some(online));
+
+  const run = async (action: 'start' | 'stop', list: string[]) => {
+    if (!list.length) return;
+    try {
+      const res = await systemCall<{ job: { id: number }; adapters?: string[] }>(`amr/${action}`, { robots: list });
+      toast('info', `${action === 'start' ? 'Starting' : 'Stopping'} ${list.join(', ')}`);
+      // the server stops the adapter of every fleet left without an online robot
+      if (res.adapters?.length) toast('info', `Also stopping the ${res.adapters.map(f => `${f} adapter`).join(', ')} (no robot of that fleet left online)`);
+      if (action === 'start' && thenRmf && fmsRunning === 0) pendingRmf.current = res.job.id;
+    } catch (e) {
+      toast('err', (e as Error).message);
+    }
+  };
+
+  const startRmf = async (fleets = fleetsUp) => {
+    const components = ['schedule', 'dispatcher', ...fleets];
+    try {
+      await systemCall('fms/start', { components });
+      toast('info', `Starting RMF: schedule → dispatcher → ${fleets.length ? fleets.map(f => `${f} adapter`).join(', ') : 'no fleet adapters (no robots online)'}`);
+    } catch (e) {
+      toast('err', (e as Error).message);
+    }
+  };
+  const adapterAction = async (fleet: string, action: 'start' | 'stop') => {
+    try {
+      await systemCall(`fms/${action}`, { components: [fleet] });
+      toast('info', `${action === 'start' ? 'Starting' : 'Stopping'} the ${fleet} fleet adapter`);
+    } catch (e) {
+      toast('err', (e as Error).message);
+    }
+  };
+  const scheduleUp = !!fms.schedule?.running && !!fms.dispatcher?.running;
+  const stopRmf = async () => {
+    try {
+      await systemCall('fms/stop', { components: Object.keys(fms) });
+      toast('info', 'Stopping RMF');
+    } catch (e) {
+      toast('err', (e as Error).message);
+    }
+  };
+
+  // "Then start RMF": once the robot start job ends, start RMF for the fleets whose robots came up.
+  useEffect(() => {
+    if (pendingRmf.current == null || !job || job.id !== pendingRmf.current || !job.endedAt) return;
+    pendingRmf.current = null;
+    const ok = job.robots.filter(r => snap?.robots[r]?.result === 'ok');
+    const fleets = Object.keys(FLEET_ROBOTS).filter(f => FLEET_ROBOTS[f].some(r => ok.includes(r)));
+    if (fleets.length) startRmf(fleets);
+    else toast('warn', 'No robot came up, so RMF was not started.');
+  }, [job?.endedAt]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  return (
+    <div className="modal-backdrop anim-fade" onMouseDown={e => e.target === e.currentTarget && onClose()}>
+      <div className="modal modal-wide anim-pop" role="dialog" aria-modal="true" aria-labelledby="fleet-dialog-title">
+        <div className="modal-head">
+          <Power size={18} />
+          <h2 id="fleet-dialog-title">Fleet control</h2>
+          {reach && (
+            <span className="pill head-actions" data-tone={reach.laptopRouter ? 'ok' : 'warn'} title="Hub Zenoh router tcp/192.168.0.140:7447">
+              Laptop router {reach.laptopRouter ? 'up' : 'down — starts with the fleet'}
+            </span>
+          )}
+        </div>
+
+        <div className="modal-body fleet-dlg">
+          {link === 'down' && (
+            <div className="note" data-tone="err">
+              Control server not reachable. On the laptop: <code>cd dashboard && npm run control</code>
+            </div>
+          )}
+          {reachErr && <div className="note" data-tone="err">Connection check failed: {reachErr}</div>}
+
+          <div className="dlg-section-title">
+            Robots <span className="muted">Clock → Router → Bringup → Nav2 → Watchdog · park robots on their docks before starting</span>
+          </div>
+          <ul className="stack-list">
+            {robots.map(r => {
+              const rr = reach?.robots[r];
+              const rs = snap?.robots[r];
+              const inJob = !!job && job.robots.includes(r) && job.action !== 'status';
+              const showStages = rs && Object.values(rs.stages).some(s => s !== 'idle');
+              const h = rs ? stackHealth(rs) : null;
+              const isRunning = running(r);
+              const pickable = onWifi(r) || isRunning;
+              const pill =
+                online(r) && !(h && h.text === 'Starting')
+                  ? { tone: 'ok' as const, text: 'Running' }
+                  : !isRunning && (!h || h.text === 'Unknown')
+                    ? { tone: 'idle' as const, text: rr && !rr.wifi ? 'Unreachable' : 'Off' }
+                    : h;
+              return (
+                <li key={r} className="stack" data-off={!pickable || undefined}>
+                  <div className="stack-top">
+                    <label className="stack-name" title={pickable ? undefined : 'Not found on the Fleet Wi-Fi — robot off or Wi-Fi not connected'}>
+                      <input type="checkbox" checked={selected.includes(r)} disabled={busy || !pickable} onChange={() => toggle(r)} />
+                      {r}
+                      {rr?.fleet && <span className="muted">{rr.fleet}</span>}
+                    </label>
+                    {pill && <span className="pill" data-tone={pill.tone}>{pill.text}</span>}
+                    {pickable && (
+                      <button
+                        className={`btn btn-xs ${isRunning ? 'btn-stop-fleet' : 'btn-start-fleet'}`}
+                        disabled={busy || link !== 'up'}
+                        onClick={() => run(isRunning ? 'stop' : 'start', [r])}
+                        title={isRunning ? `Stop ${r}'s stack` : `Start ${r}'s stack`}
+                      >
+                        {isRunning ? <Square size={11} /> : <Play size={12} />}
+                        {isRunning ? 'Stop' : 'Start'}
+                      </button>
+                    )}
+                  </div>
+                  <div className="conn">
+                    {!rr ? (
+                      <span className="conn-item muted">
+                        <Loader2 size={13} className="spin" /> checking…
+                      </span>
+                    ) : (
+                      <>
+                        <span className="conn-item" data-tone={rr.wifi ? 'ok' : 'err'}>
+                          {rr.wifi ? <Wifi size={14} /> : <WifiOff size={14} />}
+                          {rr.wifi ? `On Wi-Fi · ${rr.ip}` : 'Not on Wi-Fi — powered off or Wi-Fi not connected'}
+                        </span>
+                        {rr.wifi && (
+                          <span className="conn-item" data-tone={rr.zenohLinked ? 'ok' : 'idle'}>
+                            <span className="dot" />
+                            {rr.zenohLinked ? 'Zenoh: linked to laptop router' : 'Zenoh: robot router not running'}
+                          </span>
+                        )}
+                        {online(r) && telemetry?.robots[r]?.battery && (
+                          <span className="conn-item" data-tone="info">
+                            Battery {Math.round(telemetry.robots[r].battery!.soc)}%
+                          </span>
+                        )}
+                      </>
+                    )}
+                  </div>
+                  {showStages && rs && <StageTrack robot={r} stages={snap!.stages} states={rs.stages} />}
+                  {inJob && rs?.detail && (
+                    <div className="stack-detail" data-tone={rs.result === 'fail' ? 'err' : undefined}>
+                      {rs.detail}
+                    </div>
+                  )}
+                </li>
+              );
+            })}
+          </ul>
+
+          <div className="dlg-section-title">
+            Fleet management (Open-RMF){' '}
+            <span className="muted">
+              {fmsRunning ? `${fmsRunning}/${Object.keys(fms).length} processes running` : 'not running'}
+            </span>
+          </div>
+          <div className="rmf-row">
+            {Object.entries(fms)
+              .filter(([, p]) => p.kind === 'core')
+              .map(([n, p]) => (
+                <span key={n} className="conn-item" data-tone={p.running ? (p.ready ? 'ok' : 'warn') : 'idle'} title={p.detail}>
+                  <span className="dot" />
+                  {p.label}
+                </span>
+              ))}
+            <span className="grow" />
+            {fmsRunning ? (
+              <button className="btn btn-xs btn-stop-fleet" disabled={snap?.fmsBusy || link !== 'up'} onClick={stopRmf}>
+                <Square size={11} /> Stop RMF
+              </button>
+            ) : (
+              <button
+                className="btn btn-xs btn-start-fleet"
+                disabled={snap?.fmsBusy || link !== 'up' || !fleetsUp.length}
+                onClick={() => startRmf()}
+                title={fleetsUp.length ? `schedule → dispatcher → ${fleetsUp.join(', ')} adapters` : 'Start robots first: adapters register only robots that are up'}
+              >
+                <Play size={12} /> Start RMF
+              </button>
+            )}
+          </div>
+          {/* Fleet adapters one by one: RMF only gives tasks to robots whose fleet adapter runs. */}
+          <ul className="adapter-list">
+            {Object.keys(FLEET_ROBOTS)
+              .filter(f => fms[f])
+              .map(f => {
+                const p = fms[f];
+                const up = FLEET_ROBOTS[f].filter(online);
+                const tone = p.running ? (p.ready ? 'ok' : 'warn') : up.length ? 'warn' : 'idle';
+                return (
+                  <li key={f} className="adapter-row">
+                    <span className="conn-item" data-tone={tone} title={p.detail}>
+                      <span className="dot" />
+                      {p.label}
+                    </span>
+                    <span className="muted adapter-robots">
+                      {FLEET_ROBOTS[f].map(r => `${r} ${online(r) ? 'online' : 'off'}`).join(' · ')}
+                      {!p.running && up.length > 0 && ' — robot up but gets no tasks until this adapter runs'}
+                    </span>
+                    {p.running ? (
+                      <button className="btn btn-xs btn-stop-fleet" disabled={snap?.fmsBusy || link !== 'up'} onClick={() => adapterAction(f, 'stop')} title={`Stop only the ${f} fleet adapter: RMF stops giving tasks to ${FLEET_ROBOTS[f].join(', ')}`}>
+                        <Square size={11} /> Stop
+                      </button>
+                    ) : (
+                      <button
+                        className="btn btn-xs btn-start-fleet"
+                        disabled={snap?.fmsBusy || link !== 'up' || !scheduleUp}
+                        onClick={() => adapterAction(f, 'start')}
+                        title={!scheduleUp ? 'Start RMF first (traffic schedule + dispatcher)' : up.length ? `Start the ${f} fleet adapter` : `No ${f} robot is online: the adapter would register no robot`}
+                      >
+                        <Play size={12} /> Start
+                      </button>
+                    )}
+                  </li>
+                );
+              })}
+          </ul>
+          <p className="hint">
+            Start RMF starts the adapters of the fleets with an online robot only. Robots started later get their adapter automatically;
+            stopping robots stops the adapter of a fleet once none of its robots is left online.
+          </p>
+
+          {busy && job && (
+            <div className="note" data-tone="info">
+              <Loader2 size={14} className="spin" />{' '}
+              {job.action === 'status' ? 'Checking robot status…' : `${job.action === 'start' ? 'Starting' : 'Stopping'} ${job.robots.join(', ')}…`} You can close this window; it keeps going.
+            </div>
+          )}
+        </div>
+
+        <div className="modal-actions fleet-dlg-actions">
+          <button className="btn btn-sm" disabled={busy} onClick={() => setSel(robots.filter(r => onWifi(r) || running(r)))}>
+            Select all
+          </button>
+          <button className="btn btn-sm" disabled={busy} onClick={() => setSel([])}>
+            Clear
+          </button>
+          <button className="btn btn-sm" onClick={check} disabled={checking} title="Check Wi-Fi and Zenoh links again">
+            <RefreshCw size={14} className={checking ? 'spin' : undefined} />
+          </button>
+          <label
+            className="then-rmf"
+            title={fmsRunning > 0 ? 'RMF already runs: the adapters of the robots that come up are started automatically' : 'When the robots are up, start the traffic schedule, dispatcher and the fleet adapters of the robots that came up'}
+          >
+            <input type="checkbox" checked={thenRmf || fmsRunning > 0} onChange={e => setThenRmf(e.target.checked)} disabled={fmsRunning > 0} /> {fmsRunning > 0 ? 'adapters follow the robots' : 'then start RMF'}
+          </label>
+          <span className="grow" />
+          <button className="btn btn-stop-fleet" disabled={busy || !toStop.length || link !== 'up'} onClick={() => run('stop', toStop)}>
+            <Square size={13} /> Stop {toStop.length || ''}
+          </button>
+          <button className="btn btn-start-fleet" disabled={busy || !toStart.length || link !== 'up'} onClick={() => run('start', toStart)}>
+            <Play size={14} /> Start {toStart.length || ''}
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}

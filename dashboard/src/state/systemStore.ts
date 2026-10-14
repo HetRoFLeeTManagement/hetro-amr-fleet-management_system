@@ -1,15 +1,30 @@
 import { create } from 'zustand';
+import { useVdaTrace } from './vdaTraceStore';
 
-// Mirrors server/control-server.mjs: robot stacks (Fleet_Zenoh.sh) and the Open-RMF processes on the hub.
+// Mirrors server/control-server.mjs: robot stacks (Fleet_Zenoh.sh or Fleet_VDA.sh) and the Open-RMF processes on the hub.
 
 export type StageState = 'idle' | 'pending' | 'running' | 'ok' | 'fail' | 'skipped';
-export type StageName = 'clock' | 'router' | 'bringup' | 'nav' | 'watchdog';
+/** router = Zenoh mode only (robot_zenoh.sh), vda = VDA 5050 mode only (robot_vda.sh, the robot's MQTT node). */
+export type StageName = 'clock' | 'router' | 'bringup' | 'nav' | 'watchdog' | 'vda';
+/** How the laptop talks to the robots: rmw_zenoh, or VDA 5050 JSON over MQTT (ROS stays on each machine). */
+export type CommMode = 'zenoh' | 'vda';
+
+/** VDA 5050 mode: broker → laptop MQTT clients (talker: commands, listener: robot data). */
+export interface VdaLink {
+  broker: boolean;
+  talker: { running: boolean; mqtt: 'connected' | 'lost' | null; since: number | null };
+  listener: { running: boolean; mqtt: 'connected' | 'lost' | null; since: number | null };
+  starting: boolean;
+  log: string;
+  /** started outside the dashboard (e.g. rmf_vda.sh) */
+  external: boolean;
+}
 
 export interface RobotStack {
   stages: Record<StageName, StageState>;
   result: 'ok' | 'fail' | null;
   detail: string;
-  status: { processes?: number; nav?: boolean; watchdog?: boolean; routerCloses?: number; reachable?: boolean; at: number } | null;
+  status: { processes?: number; nav?: boolean; watchdog?: boolean; vda?: boolean; routerCloses?: number; reachable?: boolean; at: number } | null;
 }
 
 export interface FleetJob {
@@ -39,6 +54,15 @@ export interface SystemSnapshot {
   laptopRouter: boolean;
   fms: Record<string, FmsProc>;
   fmsBusy: boolean;
+  /** null until the operator picked a mode (top left). */
+  mode: CommMode | null;
+  modeSwitch: { from: CommMode | null; to: CommMode; step: string; at: number } | null;
+  modeError: { to: CommMode; message: string; at: number } | null;
+  /** Why the mode cannot be switched right now (robots not on their docks, tasks running, …). */
+  modeBlockers: string[];
+  vda: VdaLink | null;
+  /** VDA mode: shared robots started step by step and stopped with `stop-own` (only the dashboard's own processes). */
+  stepRobots?: string[];
   at: number;
 }
 
@@ -56,11 +80,15 @@ export interface RobotTelemetry {
   jack?: { state: string; age: number; stale: boolean } | null;
   /** Newest Nav2 navigate_to_pose goal: short id + GoalStatus (1 accepted, 2 executing, 3 canceling, 4 succeeded, 5 canceled, 6 aborted). */
   nav?: { goal: string; status: number } | null;
+  /** VDA 5050 mode: this robot's MQTT link as the laptop's listener sees it. */
+  vda?: { online: boolean; connection: string | null; lastHeardS: number | null; lost: number | null; errors: string[]; orderId: string | null; driving: boolean | null };
 }
 export interface Telemetry {
   t: number;
   bridge: 'starting' | 'up' | 'down';
   robots: Record<string, RobotTelemetry>;
+  /** VDA 5050 mode: seconds since the listener's last /vda5050/robot_states (null = never). */
+  vdaListenerS?: number | null;
 }
 
 /** One task as server/fleet_bridge.py joins it from every RMF topic. Coordinates in the ROS map frame. */
@@ -131,6 +159,8 @@ export const useSystem = create<SystemState>(set => ({
       source.addEventListener('state', e => set({ snap: JSON.parse((e as MessageEvent).data), link: 'up' }));
       source.addEventListener('telemetry', e => set({ telemetry: JSON.parse((e as MessageEvent).data), link: 'up' }));
       source.addEventListener('rmf', e => set({ rmf: JSON.parse((e as MessageEvent).data), link: 'up' }));
+      // VDA 5050 developer view: live JSON <-> ROS conversion samples (only sent while that view is open)
+      source.addEventListener('vdatrace', e => useVdaTrace.getState().add(JSON.parse((e as MessageEvent).data)));
       source.onerror = () => set({ link: 'down', telemetry: null }); // EventSource reconnects by itself
     }
     return () => {
@@ -147,7 +177,8 @@ export interface RobotReach {
   ip: string | null;
   /** SSH port answers at the IP whose MAC is this robot's: powered on and on the Fleet Wi-Fi. */
   wifi: boolean;
-  /** The robot's own Zenoh router has a live link to the laptop router (its stack is up). */
+  /** Zenoh mode: the robot's own router is linked to the laptop router. VDA mode: the robot's VDA 5050 node
+   *  has a TCP connection to the laptop MQTT broker. (Either way: its stack is up.) */
   zenohLinked: boolean;
 }
 export interface ReachReport {
@@ -189,7 +220,8 @@ export function stackHealth(r: RobotStack): { tone: 'ok' | 'warn' | 'err' | 'idl
   if (running) return { tone: 'info', text: 'Starting' };
   const st = r.status;
   if (st?.reachable === false) return { tone: 'err', text: 'Unreachable' };
-  if (st && st.nav && st.watchdog) return { tone: 'ok', text: 'Running' };
+  if (st && st.nav && st.watchdog && st.vda !== false) return { tone: 'ok', text: 'Running' };
+  if (st && st.nav && st.watchdog) return { tone: 'warn', text: 'No VDA node' };
   if (st && (st.processes ?? 0) > 0) return { tone: 'warn', text: st.nav ? 'No watchdog' : 'Nav down' };
   if (r.result === 'fail') return { tone: 'err', text: 'Failed' };
   if (st) return { tone: 'idle', text: 'Off' };

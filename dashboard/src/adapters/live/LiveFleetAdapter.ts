@@ -32,7 +32,7 @@ import {
   type Telemetry,
 } from '../../state/systemStore';
 
-const STAGE_LABEL: Record<StageName, string> = { clock: 'clock check', router: 'Zenoh router', bringup: 'bringup', nav: 'Nav2', watchdog: 'RMF watchdog' };
+const STAGE_LABEL: Record<StageName, string> = { clock: 'clock check', router: 'Zenoh router', bringup: 'bringup', nav: 'Nav2', watchdog: 'RMF watchdog', vda: 'VDA 5050 node' };
 const MOVING_V = 0.02; // m/s
 const MOVING_W = 0.05; // rad/s
 const NO_ANSWER_MS = 8_000; // not answered by now: the bridge is resending it (same request id)

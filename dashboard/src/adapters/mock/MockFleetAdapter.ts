@@ -24,9 +24,24 @@ import {
 } from '../../core/models';
 
 const TICK = 0.1;
-const MIN_BATTERY = 30;
+/** Fleet configs: account_for_battery_drain false, recharge_threshold 0 → RMF never refuses a robot for battery; only an empty one stops. */
+const MIN_BATTERY = 5;
 const CHARGED = 95;
 const DWELL = 1.5;
+/** rmf_task_dispatcher `bidding_time_window` default (Dispatcher.cpp); auctions run one at a time. */
+const BID_WINDOW = 2.0;
+/** The adapters send Nav2 one graph waypoint at a time → the robot stops at every node before the next goal. */
+const NODE_PAUSE = 0.4;
+/** Fleet `profile.vicinity` (0.6 m) around a node: another robot there blocks it. */
+const VICINITY = 0.45;
+/** Traffic: replan around the blocker, then back off (negotiation), as responsive_wait does. */
+const REPLAN_AFTER = 6;
+const RETREAT_AFTER = 14;
+/** limo2 screw jack: UP clockwise 3.5 s, DOWN anticlockwise 3.3 s (LIMO2_JACK_DELIVERY.md). */
+const JACK_UP = 3.5;
+const JACK_DOWN = 3.3;
+/** task_capabilities.delivery + payload capability (accepted_skus) per fleet config. */
+const DELIVERY_SKUS: Record<string, string[]> = { limo2_fleet: ['pallet'] };
 
 /** Site manifest; lists the map and nav graph files in the same folder. See public/site/README.md. */
 const SITE_DIR = '/site/';
@@ -92,10 +107,19 @@ interface SimRobot {
   manual: boolean;
   navGoal: Pose | null;
   rotateTo: number | null;
+  /** RMF task queue of this robot (awarded, not started yet). */
+  queue: string[];
+  /** Graph nodes this robot occupies (traffic reservations). */
+  hold: Set<string>;
+  waitingFor: string | null;
+  waited: number;
+  replans: number;
+  /** limo2 screw jack: 0 down, 1 up. */
+  jack: 0 | 1;
 }
 
 interface SimBid extends Bid { revealAt: number }
-interface SimTask extends Omit<Task, 'bids'> { bids: SimBid[]; phaseAt: number }
+interface SimTask extends Omit<Task, 'bids'> { bids: SimBid[]; phaseAt: number; sku?: string }
 
 function mulberry32(seed: number) {
   let a = seed;
@@ -204,6 +228,7 @@ export class MockFleetAdapter implements FleetAdapter {
         spec, id: spec.id, dockId: dock.id, x: dock.x, y: dock.y, yaw: wrap((-spec.dockYawDeg * Math.PI) / 180),
         v: 0, w: 0, soc: spec.soc, status: S.CHARGING, estop: false, taskId: null, route: null, edge: null,
         dwell: 0, statusUntil: 0, detail: `Docked at ${nodeLabel(dock)}`, manual: false, navGoal: null, rotateTo: null,
+        queue: [], hold: new Set([dock.id]), waitingFor: null, waited: 0, replans: 0, jack: 0,
       });
     }
     this.sink.setMap(site);
@@ -230,12 +255,14 @@ export class MockFleetAdapter implements FleetAdapter {
     if (!this.graph) throw new Error('Site not loaded yet');
     const ids = spec.nodeIds.filter(id => this.graph.nodes.has(id));
     if (!ids.length) throw new Error('A task needs at least one valid waypoint');
+    if (spec.type === 'delivery' && ids.length !== 2) throw new Error('A delivery needs a pick-up and a drop-off');
     const no = this.nextTaskNo++;
     const now = Date.now();
     const t: SimTask = {
       id: `task_${no}`, label: `#${no}`, type: spec.type, origin, nodeIds: ids, status: T.CREATED,
       createdAt: now, updatedAt: now, participants: [], bids: [], winnerFleet: null, winnerId: null,
       progress: { visited: 0, total: ids.length }, paused: false, note: 'Awaiting allocation', phaseAt: this.time + 0.8,
+      sku: spec.type === 'delivery' ? (spec.payload?.sku ?? 'pallet') : undefined,
     };
     this.tasks.set(t.id, t);
     this.touch(t);
@@ -297,6 +324,7 @@ export class MockFleetAdapter implements FleetAdapter {
       this.touch(t);
     }
     for (const r of this.robots) {
+      r.queue = [];
       if (!r.taskId) continue;
       r.taskId = null;
       r.route = null;
@@ -354,6 +382,12 @@ export class MockFleetAdapter implements FleetAdapter {
       }
       r.taskId = null;
     }
+    // Its queued RMF tasks go back to the dispatcher; a Nav2 goal outside RMF reserves no graph nodes.
+    for (const id of r.queue.splice(0)) {
+      const q = this.tasks.get(id);
+      if (q && !TERMINAL_TASK.has(q.status)) this.queue(q, `Re-auction · ${r.id} taken over manually`);
+    }
+    r.hold.clear();
     r.manual = true;
     r.navGoal = pose;
     r.rotateTo = null;
@@ -388,6 +422,8 @@ export class MockFleetAdapter implements FleetAdapter {
     r.w = 0;
     r.edge = null;
     r.rotateTo = null;
+    r.hold.clear();
+    r.waitingFor = null;
     if (!r.route) {
       this.publishAmrs();
       return;
@@ -454,8 +490,10 @@ export class MockFleetAdapter implements FleetAdapter {
 
   private stepRobot(r: SimRobot) {
     const dt = TICK * this.speed;
+    if (!r.taskId && r.queue.length && r.status !== S.COMPLETED) this.startNext(r);
     if (r.status === S.COMPLETED && this.time >= r.statusUntil) {
-      if (!this.goDock(r, 'charge')) this.setStatus(r, S.IDLE, 'Awaiting task');
+      // Next queued task first; finishing_request "charge" only when the queue is empty.
+      if (!this.startNext(r) && !this.goDock(r, 'charge')) this.setStatus(r, S.IDLE, 'Awaiting task');
     }
     if (r.status === S.CHARGING) {
       r.soc = Math.min(100, r.soc + 0.25 * dt);
@@ -466,7 +504,7 @@ export class MockFleetAdapter implements FleetAdapter {
     if (r.status === S.IDLE && !this.stopped(r) && !r.route && this.time >= r.statusUntil) {
       if (this.atDock(r)) {
         if (r.soc < CHARGED) this.setStatus(r, S.CHARGING, `Docked at ${this.nodeName(r.dockId)}`);
-      } else if (this.goDock(r, 'charge') && r.soc < MIN_BATTERY) {
+      } else if (this.goDock(r, 'charge') && r.soc < 20) {
         this.emit('warn', `${r.id} battery ${Math.round(r.soc)}% — returning to dock`);
       }
     }
@@ -485,6 +523,17 @@ export class MockFleetAdapter implements FleetAdapter {
     if (!route || this.stopped(r) || r.status === S.CHARGING) { r.v = 0; r.w = 0; return; }
     if (r.dwell > 0) { r.dwell -= dt; r.v = 0; r.w = 0; return; }
     const target = route.points[route.next];
+    // RMF traffic: the next waypoint must be free (vicinity) before the robot leaves its node.
+    if (route.purpose !== 'manual' && target.nodeId && !r.hold.has(target.nodeId)) {
+      const b = this.blocker(r, target.nodeId);
+      if (b) { this.waitForTraffic(r, b, dt); return; }
+      r.hold.add(target.nodeId);
+      if (r.waitingFor && r.waited > 2) this.emit('info', `${r.id}: traffic clear (${r.waitingFor}) after ${Math.round(r.waited)} s`);
+      r.waitingFor = null;
+      r.waited = 0;
+      r.replans = 0;
+      this.restoreDetail(r);
+    }
     const d = dist(r, target);
     if (d < 0.02) { this.arrive(r); return; }
     const heading = Math.atan2(target.y - r.y, target.x - r.x);
@@ -513,11 +562,22 @@ export class MockFleetAdapter implements FleetAdapter {
     route.next++;
     const nxt = route.points[route.next];
     r.edge = p.nodeId && nxt?.nodeId ? [p.nodeId, nxt.nodeId] : null;
+    if (p.nodeId) r.hold = new Set([p.nodeId]);
+    else if (route.purpose === 'manual') r.hold.clear();
+    if (route.purpose !== 'manual' && p.nodeId && nxt) r.dwell = NODE_PAUSE;
     if (p.stop !== undefined && r.taskId) {
       const t = this.tasks.get(r.taskId);
       if (t) {
         t.progress.visited = p.stop + 1;
         r.dwell = DWELL;
+        if (t.type === 'delivery') {
+          // RMF DispenseItem / IngestItem → payload handler → /limo2/jack_up | jack_down
+          const load = p.stop === 0;
+          r.dwell = load ? JACK_UP : JACK_DOWN;
+          r.jack = load ? 1 : 0;
+          r.detail = load ? `Loading ${t.sku} · jack up (${t.label})` : `Unloading ${t.sku} · jack down (${t.label})`;
+          this.emit('info', `${r.id} ${load ? 'pick-up' : 'drop-off'} at ${this.nodeName(p.nodeId ?? null)} · jack ${load ? 'UP' : 'DOWN'}`);
+        }
         this.touch(t);
       }
     }
@@ -541,7 +601,7 @@ export class MockFleetAdapter implements FleetAdapter {
         this.emit('ok', `Task ${t.label} completed by ${r.id}`);
       }
       this.setStatus(r, S.COMPLETED, t ? `Finished ${t.label}` : 'Finished');
-      r.statusUntil = this.time + 2.5;
+      r.statusUntil = this.time + (r.queue.length ? 0.5 : 2.5);
     } else if (purpose === 'manual') {
       r.rotateTo = r.spec.holonomic || !r.navGoal ? null : r.navGoal.yaw;
       r.navGoal = null;
@@ -572,14 +632,23 @@ export class MockFleetAdapter implements FleetAdapter {
     return dist(r, dock) < 0.05 && !r.route;
   }
 
-  // ── Task pipeline (fleet-level auction, as in rmf_task_dispatcher) ──────
+  // ── Task pipeline (rmf_task_dispatcher auction + fleet adapter task planner) ──
 
   private stepTask(t: SimTask) {
     if (TERMINAL_TASK.has(t.status)) return;
     switch (t.status) {
       case T.CREATED:
       case T.QUEUED:
-        if (this.time >= t.phaseAt) this.allocate(t);
+        if (this.time < t.phaseAt) break;
+        // The dispatcher runs one auction at a time (bidding_in_process); later tasks wait their turn.
+        if (this.auctionBusy()) {
+          if (t.status === T.CREATED && t.note !== 'Waiting for the dispatcher (one auction at a time)') {
+            t.note = 'Waiting for the dispatcher (one auction at a time)';
+            this.touch(t);
+          }
+          break;
+        }
+        this.allocate(t);
         break;
       case T.ALLOCATING:
         if (this.time >= t.phaseAt) this.openBidding(t);
@@ -589,7 +658,7 @@ export class MockFleetAdapter implements FleetAdapter {
         if (this.time >= t.phaseAt) this.award(t);
         break;
       case T.AWARDED:
-        if (this.time >= t.phaseAt) this.dispatch(t);
+        if (this.time >= t.phaseAt) this.assign(t);
         break;
       case T.DISPATCHED:
         if (this.time >= t.phaseAt) this.beginExecution(t);
@@ -597,13 +666,26 @@ export class MockFleetAdapter implements FleetAdapter {
     }
   }
 
-  /** Why a robot cannot take a new task, or '' if it can. Finishing tasks (return/charge) are preemptible. */
+  private auctionBusy() {
+    for (const t of this.tasks.values()) if (t.status === T.ALLOCATING || t.status === T.BIDDING) return true;
+    return false;
+  }
+
+  /** Why a robot cannot bid at all, or '' if it can. Busy robots still bid: the task goes into their queue. */
   private unavailable(r: SimRobot): string {
     if (this.stopped(r)) return 'E-STOP';
     if (r.manual) return 'manual override';
-    if (r.taskId) return `busy with ${this.tasks.get(r.taskId)?.label ?? 'a task'}`;
     if (r.status === S.ERROR) return 'fault';
     if (r.soc < MIN_BATTERY) return `battery ${Math.round(r.soc)}%`;
+    return '';
+  }
+
+  /** task_capabilities + limo2's payload capability (sku accepted, jack must be down). */
+  private incapable(fleet: string, t: SimTask): string {
+    if (t.type !== 'delivery') return '';
+    const skus = DELIVERY_SKUS[fleet];
+    if (!skus) return 'no delivery capability';
+    if (!skus.includes(t.sku ?? '')) return `cannot carry “${t.sku}”`;
     return '';
   }
 
@@ -616,15 +698,21 @@ export class MockFleetAdapter implements FleetAdapter {
     t.participants = FLEETS.map(f => {
       const robots = this.robots.filter(r => r.spec.fleet === f.name);
       const available = robots.filter(r => !this.unavailable(r)).length;
-      const reason = available
-        ? `${available} robot${available === 1 ? '' : 's'} available`
-        : robots.length ? robots.map(r => `${r.id} ${this.unavailable(r)}`).join(', ') : 'no robots registered';
-      return { fleet: f.name, eligible: available > 0, reason, available };
+      const cap = this.incapable(f.name, t);
+      const reason = cap
+        ? cap
+        : available
+          ? `${available} robot${available === 1 ? '' : 's'} available`
+          : robots.length ? robots.map(r => `${r.id} ${this.unavailable(r)}`).join(', ') : 'no robots registered';
+      return { fleet: f.name, eligible: !cap && available > 0, reason, available: cap ? 0 : available };
     });
-    if (!t.participants.some(p => p.eligible)) return this.queue(t, 'No robot available in any fleet');
+    if (!t.participants.some(p => p.eligible)) {
+      if (t.type === 'delivery' && t.participants.every(p => this.incapable(p.fleet, t))) return this.fail(t, `No fleet can carry “${t.sku}”`);
+      return this.queue(t, 'No robot available in any fleet');
+    }
     t.status = T.ALLOCATING;
     t.note = '';
-    t.phaseAt = this.time + 1.4;
+    t.phaseAt = this.time + 0.6;
     for (const p of t.participants) {
       if (!p.eligible) continue;
       for (const r of this.fleetCandidates(p.fleet)) {
@@ -638,49 +726,87 @@ export class MockFleetAdapter implements FleetAdapter {
     t.status = T.BIDDING;
     t.bids = t.participants
       .filter(p => p.eligible)
-      .map(p => ({ fleet: p.fleet, amrId: null, state: 'pending', cost: null, eta: null, revealAt: this.time + 0.4 + this.rng() * 1.6 }));
-    t.phaseAt = this.time + 2.8;
+      .map(p => ({ fleet: p.fleet, amrId: null, state: 'pending', cost: null, eta: null, revealAt: this.time + 0.2 + this.rng() * 0.8 }));
+    t.phaseAt = this.time + BID_WINDOW;
     this.touch(t);
   }
 
-  /** Each fleet adapter bids with its cheapest robot: travel time + patrol time + small battery penalty. */
+  /** Each fleet adapter bids with the robot that would FINISH the task soonest, counting the tasks already queued on it. */
   private collectBids(t: SimTask) {
     let changed = false;
     for (const b of t.bids) {
-      if (b.state === 'withdrawn') continue;
-      if (b.state === 'submitted' && b.amrId && this.unavailable(this.robot(b.amrId)!)) b.state = 'pending';
       if (b.state !== 'pending' || this.time < b.revealAt) continue;
-      let best: { r: SimRobot; cost: number; eta: number } | null = null;
+      let best: { r: SimRobot; finish: number } | null = null;
       for (const r of this.fleetCandidates(b.fleet)) {
-        const plan = this.planTask(r, t.nodeIds);
-        if (!plan) continue;
-        const eta = plan.length / r.spec.vMax + t.nodeIds.length * DWELL;
-        const cost = Math.round((eta + (100 - r.soc) * 0.3) * 10) / 10;
-        if (!best || cost < best.cost) best = { r, cost, eta };
+        if (t.type === 'delivery' && r.jack !== 0) continue; // require_jack_down (checked at bid time)
+        const finish = this.finishEstimate(r, t);
+        if (finish === null) continue;
+        if (!best || finish < best.finish) best = { r, finish };
       }
       if (!best) b.state = 'withdrawn';
-      else Object.assign(b, { state: 'submitted', amrId: best.r.id, cost: best.cost, eta: Math.round(best.eta) });
+      else {
+        const eta = Math.round(best.finish / this.speed);
+        Object.assign(b, { state: 'submitted', amrId: best.r.id, cost: eta, eta });
+      }
       changed = true;
     }
     if (changed) this.touch(t);
   }
 
+  /** QuickestFinishEvaluator (the dispatcher default): the earliest finish time wins. */
   private award(t: SimTask) {
     const valid = t.bids.filter(b => b.state === 'submitted' && b.amrId && !this.unavailable(this.robot(b.amrId)!));
-    if (!valid.length) return this.queue(t, 'No valid bids');
-    const win = valid.reduce((a, b) => (b.cost! < a.cost! ? b : a));
+    if (!valid.length) return this.queue(t, 'Did not receive any bids');
+    const win = valid.reduce((a, b) => (b.eta! < a.eta! ? b : a));
     const r = this.robot(win.amrId!)!;
     t.winnerFleet = win.fleet;
     t.winnerId = r.id;
     t.status = T.AWARDED;
-    t.phaseAt = this.time + 1.4;
-    t.note = `${win.fleet} cost ${win.cost}`;
-    r.taskId = t.id;
-    r.route = null;
-    this.setStatus(r, S.DISPATCHED, `Won ${t.label}`);
+    t.phaseAt = this.time + 1.0;
+    t.note = `${win.fleet} · finishes in ${win.eta} s`;
+    r.queue.push(t.id);
+    if (!r.taskId) this.setStatus(r, S.DISPATCHED, `Won ${t.label}`);
     this.releaseBidders();
     this.touch(t);
-    this.emit('ok', `${win.fleet} won ${t.label} → ${r.id}`);
+    this.emit('ok', `${win.fleet} won ${t.label} → ${r.id}${r.queue.length > 1 || r.taskId ? ` (queued, ${r.queue.length - 1 + (r.taskId ? 1 : 0)} ahead)` : ''}`);
+  }
+
+  /** The award reached the fleet adapter: start it now if the robot is free, else it waits in the robot's queue. */
+  private assign(t: SimTask) {
+    const r = t.winnerId ? this.robot(t.winnerId) : undefined;
+    if (r?.taskId === t.id) return;
+    if (!r || !r.queue.includes(t.id)) return this.queue(t, 'Robot lost its task');
+    if (!r.taskId && r.queue[0] === t.id && !r.manual) {
+      this.startNext(r);
+      return;
+    }
+    t.status = T.DISPATCHED;
+    t.phaseAt = Infinity;
+    this.queueNotes(r);
+  }
+
+  private queueNotes(r: SimRobot) {
+    r.queue.forEach((id, i) => {
+      const t = this.tasks.get(id);
+      if (!t || t.status !== T.DISPATCHED) return;
+      t.note = `Queued on ${r.id} · ${i + (r.taskId ? 1 : 0)} ahead`;
+      this.touch(t);
+    });
+  }
+
+  /** Robot is free: take the next task from its RMF queue. */
+  private startNext(r: SimRobot): boolean {
+    if (this.stopped(r) || r.manual) return false;
+    while (r.queue.length) {
+      const t = this.tasks.get(r.queue.shift()!);
+      if (!t || TERMINAL_TASK.has(t.status)) continue;
+      r.taskId = t.id;
+      this.setStatus(r, S.DISPATCHED, `Won ${t.label}`);
+      this.dispatch(t);
+      this.queueNotes(r);
+      return r.taskId === t.id;
+    }
+    return false;
   }
 
   private dispatch(t: SimTask) {
@@ -702,11 +828,22 @@ export class MockFleetAdapter implements FleetAdapter {
     t.status = T.EXECUTING;
     this.touch(t);
     const r = t.winnerId ? this.robot(t.winnerId) : undefined;
-    if (r && r.taskId === t.id) this.setStatus(r, S.EXECUTING, `Patrolling ${t.label}`);
+    if (r && r.taskId === t.id) {
+      this.setStatus(r, S.EXECUTING);
+      this.restoreDetail(r);
+    }
+  }
+
+  private fail(t: SimTask, reason: string) {
+    t.status = T.FAILED;
+    t.note = reason;
+    this.touch(t);
+    this.emit('err', `Task ${t.label} rejected — ${reason}`);
   }
 
   private queue(t: SimTask, reason: string) {
     const first = t.status !== T.QUEUED;
+    for (const r of this.robots) r.queue = r.queue.filter(id => id !== t.id);
     t.status = T.QUEUED;
     t.note = reason;
     t.participants = [];
@@ -717,6 +854,133 @@ export class MockFleetAdapter implements FleetAdapter {
     this.releaseBidders();
     this.touch(t);
     if (first) this.emit('warn', `Task ${t.label} queued — ${reason}`);
+  }
+
+  // ── Traffic (rmf_traffic schedule + negotiation, simplified to node reservations) ──
+
+  private near = new Map<string, string[]>();
+
+  private nearNodes(id: string): string[] {
+    let n = this.near.get(id);
+    if (!n) {
+      const a = this.graph.nodes.get(id)!;
+      n = [...this.graph.nodes.values()].filter(b => dist(a, b) < VICINITY).map(b => b.id);
+      this.near.set(id, n);
+    }
+    return n;
+  }
+
+  private blocker(r: SimRobot, nodeId: string): SimRobot | undefined {
+    const near = this.nearNodes(nodeId);
+    return this.robots.find(o => o !== r && near.some(n => o.hold.has(n)));
+  }
+
+  private waitForTraffic(r: SimRobot, b: SimRobot, dt: number) {
+    r.v = 0;
+    r.w = 0;
+    if (r.waitingFor !== b.id) {
+      r.waitingFor = b.id;
+      r.waited = 0;
+      r.replans = 0;
+    }
+    r.waited += dt;
+    r.detail = `Waiting for traffic: ${b.id}`;
+    // responsive_wait: an idle robot in the way is asked to move (it heads for its dock).
+    if (r.waited > 2 && !b.route && !b.taskId && !b.queue.length && !b.manual && !this.stopped(b) && !this.atDock(b)) {
+      if (this.goDock(b, 'charge')) this.emit('info', `${b.id} gives way to ${r.id}`);
+      return;
+    }
+    if (r.replans === 0 && r.waited > REPLAN_AFTER) {
+      r.replans = 1;
+      if (this.replan(r, new Set(b.hold))) this.emit('info', `${r.id}: conflict with ${b.id} · replanned around it`);
+    } else if (r.replans === 1 && r.waited > RETREAT_AFTER && b.waitingFor === r.id && r.id > b.id) {
+      r.replans = 2;
+      this.retreat(r, b);
+    }
+  }
+
+  /** Node the robot is standing on (or last left). */
+  private hereNode(r: SimRobot): string {
+    const route = r.route;
+    const prev = route && route.next > 0 ? route.points[route.next - 1] : undefined;
+    return prev?.nodeId ?? [...r.hold][0] ?? this.nearestNodeId(r);
+  }
+
+  /** Re-plan the rest of the current route from where the robot stands; `via` = back off to that node first. */
+  private replan(r: SimRobot, avoid: Set<string>, via?: string): boolean {
+    const route = r.route;
+    if (!route || route.purpose === 'manual') return false;
+    const here = this.hereNode(r);
+    const t = route.purpose === 'task' && r.taskId ? this.tasks.get(r.taskId) : undefined;
+    const targets = t ? t.nodeIds.slice(t.progress.visited) : [r.dockId];
+    if (!targets.length) return false;
+    const plan = this.planNodes(here, targets, r, avoid, via) ?? (via ? this.planNodes(here, targets, r, new Set(), via) : null);
+    if (!plan) return false;
+    for (const p of plan.points) {
+      if (!t) delete p.stop;
+      else if (p.stop !== undefined) p.stop += t.progress.visited;
+    }
+    r.edge = null;
+    this.setRoute(r, plan.points, route.purpose);
+    return true;
+  }
+
+  /** Deadlock (both waiting on each other): this robot backs off to a free neighbouring node, then continues. */
+  private retreat(r: SimRobot, b: SimRobot) {
+    const here = this.hereNode(r);
+    const bNext = b.route?.points[b.route.next]?.nodeId;
+    const spot = (this.graph.adj.get(here) ?? []).map(e => e.to).find(n => n !== bNext && !this.blocker(r, n));
+    if (spot && this.replan(r, new Set(b.hold), spot)) this.emit('warn', `${r.id}: deadlock with ${b.id} · backing off to ${this.nodeName(spot)}`);
+  }
+
+  private restoreDetail(r: SimRobot) {
+    const purpose = r.route?.purpose;
+    const t = r.taskId ? this.tasks.get(r.taskId) : undefined;
+    if (t && purpose === 'task') {
+      r.detail = t.type === 'delivery' ? (r.jack ? `Delivering ${t.label} → drop-off` : `${t.label} → pick-up`) : `Patrolling ${t.label}`;
+    } else if (purpose === 'home' || purpose === 'charge') r.detail = `Returning → ${this.nodeName(r.dockId)}`;
+  }
+
+  /** Estimated seconds (sim time) to drive a route: straight legs at vMax, turn in place at nodes, stop at each waypoint. */
+  private routeTime(r: SimRobot, pts: PathPoint[], t?: SimTask): number {
+    let s = 0;
+    for (let i = 1; i < pts.length; i++) {
+      s += dist(pts[i - 1], pts[i]) / r.spec.vMax;
+      if (!r.spec.holonomic && i >= 2) {
+        const a = Math.atan2(pts[i - 1].y - pts[i - 2].y, pts[i - 1].x - pts[i - 2].x);
+        const b = Math.atan2(pts[i].y - pts[i - 1].y, pts[i].x - pts[i - 1].x);
+        s += Math.abs(wrap(b - a)) / Math.max(r.spec.wMax, 0.1);
+      }
+      if (pts[i].nodeId) s += NODE_PAUSE;
+      const stop = pts[i].stop;
+      if (stop !== undefined) s += t?.type === 'delivery' ? (stop === 0 ? JACK_UP : JACK_DOWN) : DWELL;
+    }
+    return s;
+  }
+
+  /** When would `r` finish `t` if `t` were appended to its queue (current task + queued tasks + t). */
+  private finishEstimate(r: SimRobot, t: SimTask): number | null {
+    let time = 0;
+    let start: string | null = null;
+    const cur = r.taskId ? this.tasks.get(r.taskId) : undefined;
+    if (cur) {
+      if (r.route?.purpose === 'task') time += this.routeTime(r, [{ x: r.x, y: r.y }, ...r.route.points.slice(r.route.next)], cur) + Math.max(0, r.dwell);
+      else {
+        const p = this.planTask(r, cur.nodeIds);
+        if (!p) return null;
+        time += this.routeTime(r, p.points, cur);
+      }
+      start = cur.nodeIds[cur.nodeIds.length - 1];
+    }
+    for (const id of [...r.queue, t.id]) {
+      const q = id === t.id ? t : this.tasks.get(id);
+      if (!q) continue;
+      const p = start ? this.planNodes(start, q.nodeIds, r) : this.planTask(r, q.nodeIds);
+      if (!p) return null;
+      time += this.routeTime(r, p.points, q);
+      start = q.nodeIds[q.nodeIds.length - 1];
+    }
+    return time;
   }
 
   private releaseBidders() {
@@ -764,33 +1028,76 @@ export class MockFleetAdapter implements FleetAdapter {
   // ── Planning on the directed nav graph ──────────────────────────────────
 
   private planFrom(r: SimRobot, targetId: string): { points: PathPoint[]; length: number } | null {
-    const start = r.edge ? r.edge[1] : this.nearestNodeId(r);
-    const ids = shortestPath(this.graph, start, targetId);
-    if (!ids) return null;
-    const pts = this.idsToPoints(ids);
-    return { points: [{ x: r.x, y: r.y }, ...pts], length: dist(r, pts[0]) + polylineLength(pts) };
+    const plan = this.planTask(r, [targetId]);
+    if (plan) for (const p of plan.points) delete p.stop;
+    return plan;
   }
 
   private planTask(r: SimRobot, nodeIds: string[]) {
-    const first = this.planFrom(r, nodeIds[0]);
-    if (!first) return null;
-    const points = [...first.points];
-    points[points.length - 1] = { ...points[points.length - 1], stop: 0 };
-    for (let i = 1; i < nodeIds.length; i++) {
-      const ids = shortestPath(this.graph, nodeIds[i - 1], nodeIds[i]);
+    return this.planNodes(r.edge ? r.edge[1] : this.nearestNodeId(r), nodeIds, r, new Set(), undefined, r);
+  }
+
+  /**
+   * Route from graph node `start` through `nodeIds` (stops 0…n-1). `avoid` nodes are not used (replanning around a
+   * blocker); nodes where other robots stand parked cost extra, as RMF plans around them. `origin` = where the
+   * robot actually is (default: on `start`); `via` = a neighbouring node to go to first.
+   */
+  private planNodes(start: string, nodeIds: string[], r: SimRobot, avoid = new Set<string>(), via?: string, origin?: Point) {
+    const parked = new Set<string>();
+    for (const o of this.robots) if (o !== r && !o.route) for (const n of o.hold) parked.add(n);
+    const o = origin ?? this.graph.nodes.get(start)!;
+    const points: PathPoint[] = [{ x: o.x, y: o.y }];
+    let prev = start;
+    if (via) {
+      points.push(...this.idsToPoints([via]));
+      prev = via;
+    }
+    for (let i = 0; i < nodeIds.length; i++) {
+      const ids = this.path(prev, nodeIds[i], avoid, parked);
       if (!ids) return null;
-      const seg = this.idsToPoints(ids).slice(1);
-      if (!seg.length) continue;
-      seg[seg.length - 1].stop = i;
-      points.push(...seg);
+      const seg = this.idsToPoints(i === 0 && !via ? ids : ids.slice(1));
+      if (seg.length) {
+        seg[seg.length - 1].stop = i;
+        points.push(...seg);
+      } else points[points.length - 1].stop = i;
+      prev = nodeIds[i];
     }
     return { points, length: polylineLength(points) };
+  }
+
+  /** Dijkstra on the directed lanes; `avoid` nodes excluded (except the ends), `parked` nodes +20 m. */
+  private path(from: string, to: string, avoid: Set<string>, parked: Set<string>): string[] | null {
+    if (!avoid.size && !parked.size) return shortestPath(this.graph, from, to);
+    if (!this.graph.nodes.has(from) || !this.graph.nodes.has(to)) return null;
+    const d = new Map<string, number>([[from, 0]]);
+    const prev = new Map<string, string>();
+    const open = new Set([from]);
+    const done = new Set<string>();
+    while (open.size) {
+      let u = '';
+      let best = Infinity;
+      for (const id of open) if (d.get(id)! < best) { best = d.get(id)!; u = id; }
+      open.delete(u);
+      done.add(u);
+      if (u === to) break;
+      for (const { to: v, w } of this.graph.adj.get(u)!) {
+        if (done.has(v) || (v !== to && avoid.has(v))) continue;
+        const nd = best + w + (v !== to && parked.has(v) ? 20 : 0);
+        if (nd < (d.get(v) ?? Infinity)) { d.set(v, nd); prev.set(v, u); open.add(v); }
+      }
+    }
+    if (!d.has(to)) return null;
+    const out = [to];
+    while (out[0] !== from) out.unshift(prev.get(out[0])!);
+    return out;
   }
 
   private setRoute(r: SimRobot, points: PathPoint[], purpose: PathPurpose) {
     const hard = points.map((p, i) => {
       if (i === points.length - 1 || p.stop !== undefined) return true;
       if (i === 0) return false;
+      // One waypoint per Nav2 goal: the robot comes to a stop at every graph node.
+      if (purpose !== 'manual' && p.nodeId) return true;
       const a = Math.atan2(p.y - points[i - 1].y, p.x - points[i - 1].x);
       const b = Math.atan2(points[i + 1].y - p.y, points[i + 1].x - p.x);
       return Math.abs(wrap(b - a)) > 0.3;

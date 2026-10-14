@@ -7,6 +7,7 @@ import { useUi } from '../state/uiStore';
 import { Loader2, Play, Power } from 'lucide-react';
 import { useSystem } from '../state/systemStore';
 import { isDemo, setDemo } from '../adapters';
+import { ModeSwitch } from './system/CommMode';
 
 function Clock() {
   const [now, setNow] = useState(() => new Date());
@@ -15,6 +16,61 @@ function Clock() {
     return () => clearInterval(id);
   }, []);
   return <time className="clock">{now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false })}</time>;
+}
+
+/** The fleet status chip. Click: what exactly needs attention (and what is merely offline). */
+function StatusChip({ sys, reasons, notes }: { sys: { tone: Tone; text: string; detail: string }; reasons: { tone: Tone; text: string }[]; notes: string[] }) {
+  const [open, setOpen] = useState(false);
+  useEffect(() => {
+    if (!open) return;
+    const close = (e: MouseEvent | KeyboardEvent) => {
+      if (e instanceof KeyboardEvent ? e.key === 'Escape' : !(e.target as HTMLElement).closest('.sys-wrap')) setOpen(false);
+    };
+    document.addEventListener('mousedown', close);
+    document.addEventListener('keydown', close);
+    return () => {
+      document.removeEventListener('mousedown', close);
+      document.removeEventListener('keydown', close);
+    };
+  }, [open]);
+  return (
+    <div className="sys-wrap">
+      <button className="sys-chip" data-tone={sys.tone} title={`${sys.detail} - click for details`} aria-expanded={open} onClick={() => setOpen(!open)}>
+        <span className="dot" />
+        {sys.text}
+      </button>
+      {open && (
+        <div className="sys-pop" role="dialog" aria-label="Fleet status details">
+          <div className="sys-pop-title">{sys.text}</div>
+          {reasons.length ? (
+            <ul className="sys-pop-list">
+              {reasons.map((r, i) => (
+                <li key={i} data-tone={r.tone}>
+                  <span className="dot" />
+                  {r.text}
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p className="sys-pop-ok">Nothing needs attention.</p>
+          )}
+          {notes.length > 0 && (
+            <>
+              <div className="sys-pop-sub">Not counted</div>
+              <ul className="sys-pop-list">
+                {notes.map(n => (
+                  <li key={n} data-tone="idle">
+                    <span className="dot" />
+                    {n}
+                  </li>
+                ))}
+              </ul>
+            </>
+          )}
+        </div>
+      )}
+    </div>
+  );
 }
 
 function Stat({ label, value, tone }: { label: string; value: string; tone?: Tone }) {
@@ -44,6 +100,23 @@ export function Header() {
   const selfStopped = amrs.filter(a => a.estop.self).length;
   const lowBattery = withBattery.filter(a => a.battery.soc < 30).length;
   const queued = active.filter(t => t.status === TaskStatus.QUEUED).length;
+  // Everything behind the status chip, spelled out (shown when the chip is clicked).
+  const vda = useSystem(st => (st.snap?.mode === 'vda' ? st.snap.vda : null));
+  const name = (a: { id: string; name: string }) => a.name || a.id;
+  const reasons: { tone: Tone; text: string }[] = [];
+  if (fleet.connection.status !== 'connected') reasons.push({ tone: fleet.connection.status === 'connecting' ? 'warn' : 'err', text: `Dashboard data: ${fleet.connection.status}${fleet.connection.detail ? ` - ${fleet.connection.detail}` : ''}` });
+  if (fleet.estop) reasons.push({ tone: 'err', text: 'Global emergency stop is active' });
+  for (const a of amrs.filter(x => x.estop.self)) reasons.push({ tone: 'err', text: `${name(a)}: E-STOP` });
+  for (const a of amrs.filter(x => effectiveStatus(x) === AmrStatus.ERROR)) reasons.push({ tone: 'err', text: `${name(a)}: error state` });
+  for (const a of withBattery.filter(x => x.battery.soc < 30))
+    reasons.push({ tone: 'warn', text: `${name(a)}: low battery ${Math.round(a.battery.soc)}% (under 30%) - charge before long runs` });
+  const queuedTasks = active.filter(t => t.status === TaskStatus.QUEUED);
+  if (queuedTasks.length) reasons.push({ tone: 'warn', text: `${queuedTasks.length} task(s) queued, waiting for a robot: ${queuedTasks.slice(0, 6).map(t => t.id).join(', ')}${queuedTasks.length > 6 ? ', …' : ''}` });
+  const client = (c: { running: boolean; mqtt: string | null }) => (!c.running ? 'not running' : c.mqtt === 'connected' ? 'connected' : 'not connected');
+  if (vda && !vda.starting && (!vda.broker || client(vda.talker) !== 'connected' || client(vda.listener) !== 'connected'))
+    reasons.push({ tone: 'err', text: `VDA 5050 link: broker ${vda.broker ? 'up' : 'DOWN'}, talker ${client(vda.talker)}, listener ${client(vda.listener)} - robots cannot be commanded` });
+  const notes = amrs.filter(a => a.live && !a.live.online).map(a => `${name(a)}: offline (stack off, charging, or no Wi-Fi)`);
+
   let sys: { tone: Tone; text: string; detail: string };
   if (fleet.connection.status === 'connecting') sys = { tone: 'warn', text: 'Connecting', detail: fleet.connection.detail };
   else if (fleet.connection.status !== 'connected') sys = { tone: 'err', text: 'Disconnected', detail: fleet.connection.detail };
@@ -67,11 +140,9 @@ export function Header() {
           <div className="brand-site">{map ? `${map.name} · ${map.level}` : 'Loading site…'}</div>
         </div>
       </div>
+      {!isDemo() && <ModeSwitch />}
 
-      <div className="sys-chip" data-tone={sys.tone} title={sys.detail}>
-        <span className="dot" />
-        {sys.text}
-      </div>
+      <StatusChip sys={sys} reasons={reasons} notes={notes} />
 
       <div className="stats">
         <Stat label={amrs.some(a => a.live) ? 'Robots online' : 'Robots ready'} value={`${online.filter(a => !isStopped(a)).length}/${amrs.length}`} tone={amrs.some(a => a.live) && online.length ? 'ok' : undefined} />

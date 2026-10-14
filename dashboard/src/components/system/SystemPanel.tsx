@@ -113,7 +113,7 @@ export function SystemPanel() {
       body: (
         <>
           <p className="modal-lead">Stops drivers, Nav2 and the watchdog on {selected.join(', ')}.</p>
-          <p>The laptop Zenoh router keeps running. RMF loses these robots until they are started again.</p>
+          <p>The laptop {snap?.mode === 'vda' ? 'MQTT broker and VDA 5050 bridge keep' : 'Zenoh router keeps'} running. RMF loses these robots until they are started again.</p>
           <p>The fleet adapter of a fleet with no other robot online is stopped too (hiwonder: only when both are off).</p>
         </>
       ),
@@ -160,8 +160,12 @@ export function SystemPanel() {
         <section className="dev-section">
           <div className="sys-head">
             <div className="dev-label">Robots</div>
-            <span className="pill" data-tone={snap.laptopRouter ? 'ok' : 'idle'} title="Hub Zenoh router tcp/192.168.0.140:7447">
-              Laptop router {snap.laptopRouter ? 'up' : 'down'}
+            <span
+              className="pill"
+              data-tone={snap.laptopRouter ? 'ok' : 'idle'}
+              title={snap.mode === 'vda' ? 'Mosquitto MQTT broker on the laptop, port 1883' : 'Hub Zenoh router tcp/192.168.0.140:7447'}
+            >
+              {snap.mode === 'vda' ? 'MQTT broker' : 'Laptop router'} {snap.laptopRouter ? 'up' : 'down'}
             </span>
           </div>
 

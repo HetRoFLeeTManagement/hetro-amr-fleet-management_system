@@ -4,6 +4,7 @@ import type { EventLevel } from '../../core/models';
 import { fleetSink } from '../../state/fleetStore';
 import { fetchReach, jobRunning, stackHealth, systemCall, useSystem, type ReachReport } from '../../state/systemStore';
 import { StageTrack } from './StageTrack';
+import { MODE_LABEL, VdaLinkChain, VdaRobotLink } from './CommMode';
 
 const toast = (level: EventLevel, message: string) => fleetSink.event({ level, message, at: Date.now() });
 const REACH_EVERY_MS = 5000;
@@ -12,9 +13,10 @@ const REACH_EVERY_MS = 5000;
 const FLEET_ROBOTS: Record<string, string[]> = { limo1: ['limo1'], limo2: ['limo2'], hiwonder: ['hiwonder1', 'hiwonder2'], turtlebot: ['turtlebot1'] };
 
 /**
- * One window for starting and stopping the whole system: robot stacks (Fleet_Zenoh.sh) and Open-RMF.
- * Each robot shows whether it is on the Fleet Wi-Fi and linked to the laptop Zenoh router, and has its own
- * Start / Stop; ticked robots can be started or stopped together.
+ * One window for starting and stopping the whole system: robot stacks (Fleet_Zenoh.sh or Fleet_VDA.sh, by the
+ * communication mode chosen top left) and Open-RMF. Each robot shows whether it is on the Fleet Wi-Fi and linked
+ * to the laptop (Zenoh router, or in VDA 5050 mode the MQTT broker), and has its own Start / Stop; ticked robots
+ * can be started or stopped together.
  */
 export function FleetDialog({ onClose }: { onClose: () => void }) {
   const link = useSystem(s => s.link);
@@ -59,6 +61,8 @@ export function FleetDialog({ onClose }: { onClose: () => void }) {
   const onWifi = (r: string) => !!reach?.robots[r]?.wifi;
   const busy = jobRunning(snap);
   const job = snap?.job;
+  const mode = snap?.mode ?? null;
+  const vda = mode === 'vda';
 
   // Default selection: every robot that is on the Wi-Fi.
   useEffect(() => {
@@ -130,9 +134,10 @@ export function FleetDialog({ onClose }: { onClose: () => void }) {
         <div className="modal-head">
           <Power size={18} />
           <h2 id="fleet-dialog-title">Fleet control</h2>
-          {reach && (
-            <span className="pill head-actions" data-tone={reach.laptopRouter ? 'ok' : 'warn'} title="Hub Zenoh router tcp/192.168.0.140:7447">
-              Laptop router {reach.laptopRouter ? 'up' : 'down — starts with the fleet'}
+          {mode && <span className="pill head-actions" data-tone="info">{MODE_LABEL[mode]} mode</span>}
+          {reach && mode && (
+            <span className="pill" data-tone={reach.laptopRouter ? 'ok' : 'warn'} title={vda ? 'Mosquitto MQTT broker on the laptop, port 1883' : 'Hub Zenoh router tcp/192.168.0.140:7447'}>
+              {vda ? `MQTT broker ${reach.laptopRouter ? 'up' : 'down'}` : `Laptop router ${reach.laptopRouter ? 'up' : 'down — starts with the fleet'}`}
             </span>
           )}
         </div>
@@ -144,9 +149,26 @@ export function FleetDialog({ onClose }: { onClose: () => void }) {
             </div>
           )}
           {reachErr && <div className="note" data-tone="err">Connection check failed: {reachErr}</div>}
+          {snap && !mode && (
+            <div className="note" data-tone="warn">
+              Choose how the laptop talks to the robots first — <strong>Zenoh</strong> or <strong>VDA 5050</strong>, top left.
+            </div>
+          )}
+
+          {vda && (
+            <>
+              <div className="dlg-section-title">
+                VDA 5050 link <span className="muted">MQTT broker → laptop clients → robot clients</span>
+              </div>
+              <VdaLinkChain reach={reach} robots={robots} />
+            </>
+          )}
 
           <div className="dlg-section-title">
-            Robots <span className="muted">Clock → Router → Bringup → Nav2 → Watchdog · park robots on their docks before starting</span>
+            Robots{' '}
+            <span className="muted">
+              {vda ? 'Clock → Bringup → Nav2 → Watchdog → VDA 5050' : 'Clock → Router → Bringup → Nav2 → Watchdog'} · park robots on their docks before starting
+            </span>
           </div>
           <ul className="stack-list">
             {robots.map(r => {
@@ -170,12 +192,20 @@ export function FleetDialog({ onClose }: { onClose: () => void }) {
                       <input type="checkbox" checked={selected.includes(r)} disabled={busy || !pickable} onChange={() => toggle(r)} />
                       {r}
                       {rr?.fleet && <span className="muted">{rr.fleet}</span>}
+                      {vda && snap?.stepRobots?.includes(r) && (
+                        <span
+                          className="tag-shared"
+                          title="Shared robot: started step by step (bringup → Nav2 → watchdog → jack server → VDA 5050 node); Stop ends only what the dashboard started, never other people's processes on it"
+                        >
+                          shared · step start
+                        </span>
+                      )}
                     </label>
                     {pill && <span className="pill" data-tone={pill.tone}>{pill.text}</span>}
                     {pickable && (
                       <button
                         className={`btn btn-xs ${isRunning ? 'btn-stop-fleet' : 'btn-start-fleet'}`}
-                        disabled={busy || link !== 'up'}
+                        disabled={busy || link !== 'up' || !mode}
                         onClick={() => run(isRunning ? 'stop' : 'start', [r])}
                         title={isRunning ? `Stop ${r}'s stack` : `Start ${r}'s stack`}
                       >
@@ -195,12 +225,15 @@ export function FleetDialog({ onClose }: { onClose: () => void }) {
                           {rr.wifi ? <Wifi size={14} /> : <WifiOff size={14} />}
                           {rr.wifi ? `On Wi-Fi · ${rr.ip}` : 'Not on Wi-Fi — powered off or Wi-Fi not connected'}
                         </span>
-                        {rr.wifi && (
-                          <span className="conn-item" data-tone={rr.zenohLinked ? 'ok' : 'idle'}>
-                            <span className="dot" />
-                            {rr.zenohLinked ? 'Zenoh: linked to laptop router' : 'Zenoh: robot router not running'}
-                          </span>
-                        )}
+                        {rr.wifi &&
+                          (vda ? (
+                            <VdaRobotLink robot={r} linked={rr.zenohLinked} />
+                          ) : (
+                            <span className="conn-item" data-tone={rr.zenohLinked ? 'ok' : 'idle'}>
+                              <span className="dot" />
+                              {rr.zenohLinked ? 'Zenoh: linked to laptop router' : 'Zenoh: robot router not running'}
+                            </span>
+                          ))}
                         {online(r) && telemetry?.robots[r]?.battery && (
                           <span className="conn-item" data-tone="info">
                             Battery {Math.round(telemetry.robots[r].battery!.soc)}%
@@ -307,7 +340,7 @@ export function FleetDialog({ onClose }: { onClose: () => void }) {
           <button className="btn btn-sm" disabled={busy} onClick={() => setSel([])}>
             Clear
           </button>
-          <button className="btn btn-sm" onClick={check} disabled={checking} title="Check Wi-Fi and Zenoh links again">
+          <button className="btn btn-sm" onClick={check} disabled={checking} title={`Check Wi-Fi and ${vda ? 'MQTT' : 'Zenoh'} links again`}>
             <RefreshCw size={14} className={checking ? 'spin' : undefined} />
           </button>
           <label
@@ -317,10 +350,10 @@ export function FleetDialog({ onClose }: { onClose: () => void }) {
             <input type="checkbox" checked={thenRmf || fmsRunning > 0} onChange={e => setThenRmf(e.target.checked)} disabled={fmsRunning > 0} /> {fmsRunning > 0 ? 'adapters follow the robots' : 'then start RMF'}
           </label>
           <span className="grow" />
-          <button className="btn btn-stop-fleet" disabled={busy || !toStop.length || link !== 'up'} onClick={() => run('stop', toStop)}>
+          <button className="btn btn-stop-fleet" disabled={busy || !toStop.length || link !== 'up' || !mode} onClick={() => run('stop', toStop)}>
             <Square size={13} /> Stop {toStop.length || ''}
           </button>
-          <button className="btn btn-start-fleet" disabled={busy || !toStart.length || link !== 'up'} onClick={() => run('start', toStart)}>
+          <button className="btn btn-start-fleet" disabled={busy || !toStart.length || link !== 'up' || !mode} onClick={() => run('start', toStart)}>
             <Play size={14} /> Start {toStart.length || ''}
           </button>
         </div>

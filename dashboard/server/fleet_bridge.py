@@ -109,7 +109,17 @@ class Telemetry(Node):
             self.s[name]['jack'] = None
             self.create_subscription(String, f'/{name}/jack_state',
                                      lambda m, n=name: self.s[n].__setitem__('jack', (m.data, self.now())), LATCHED)
+        # VDA 5050 mode only: the laptop's vda5050_listener reports every robot's MQTT link once a second
+        # (online, connection ONLINE/OFFLINE/CONNECTIONBROKEN, last_heard_s, lost_messages, errors, orderId ...).
+        self.vda = None
+        self.create_subscription(String, '/vda5050/robot_states', self.on_vda_states, 10)
         self.create_timer(TICK_S, self.emit)
+
+    def on_vda_states(self, m):
+        try:
+            self.vda = (json.loads(m.data).get('robots') or {}, self.now())
+        except ValueError:
+            pass
 
     def now(self):
         return time.monotonic()
@@ -195,7 +205,17 @@ class Telemetry(Node):
                 # jack_server publishes at 1 Hz; older than 5 s = server not heard from
                 out[name]['jack'] = None if j is None else dict(state=j[0], age=round(now - j[1], 1),
                                                                 stale=now - j[1] > 5.0)
-        emit({'kind': 'telemetry', 't': time.time(), 'robots': out})
+        vda = self.vda if self.vda and now - self.vda[1] < 5.0 else None
+        if vda:
+            for name, v in vda[0].items():
+                if name in out:
+                    out[name]['vda'] = dict(online=bool(v.get('online')), connection=v.get('connection'),
+                                            lastHeardS=v.get('last_heard_s'), lost=v.get('lost_messages'),
+                                            errors=[e.get('type') or e.get('description') for e in (v.get('errors') or [])][:3],
+                                            orderId=v.get('orderId'), driving=v.get('driving'))
+        emit({'kind': 'telemetry', 't': time.time(), 'robots': out,
+              # the listener's report arrives = the laptop's VDA 5050 listener is alive and on the graph
+              'vdaListenerS': None if not self.vda else round(now - self.vda[1], 1)})
 
 
 
@@ -308,6 +328,7 @@ class RmfFlow:
         self.control_pubs = []    # [(publisher, close_at)] immediate transient-local publishers
         self.estop_errors = []
         self.cancel_clients = {}  # robot -> navigate_to_pose cancel service client
+        self.trace_sub = None     # /vda5050/trace subscription, only while the developer view shows it
         self.jack_clients = {}    # /<robot>/jack_* service -> Trigger client
         latched = QoSProfile(depth=10, reliability=ReliabilityPolicy.RELIABLE, durability=DurabilityPolicy.TRANSIENT_LOCAL)
         reliable = QoSProfile(depth=50, reliability=ReliabilityPolicy.RELIABLE)
@@ -315,7 +336,9 @@ class RmfFlow:
         node.create_subscription(ApiResponse, '/task_api_responses', self.on_response, latched)
         node.create_subscription(BidNotice, '/rmf_task/bid_notice', self.on_bid_notice, reliable)
         node.create_subscription(BidResponse, '/rmf_task/bid_response', self.on_bid_response, reliable)
-        node.create_subscription(DispatchStates, '/dispatch_states', self.on_dispatch, latched)
+        # rmf_task_dispatcher publishes /dispatch_states RELIABLE + VOLATILE: a TRANSIENT_LOCAL subscription is
+        # incompatible and received nothing ("offering incompatible QoS", found 2026-10-14)
+        node.create_subscription(DispatchStates, '/dispatch_states', self.on_dispatch, reliable)
         node.create_subscription(String, '/task_state_update', self.on_task_state, latched)
         node.create_subscription(String, '/fleet_state_update', self.on_fleet_state, latched)
         node.create_subscription(Header, '/rmf_fleet_heartbeat', self.on_heartbeat, qos_profile_sensor_data)
@@ -614,6 +637,8 @@ class RmfFlow:
                     self.estop_cmd(cmd)
                 elif cmd.get('cmd') == 'jack':
                     self.jack_cmd(cmd)
+                elif cmd.get('cmd') == 'vdatrace':
+                    self.vdatrace_cmd(cmd)
             except Exception as e:  # never let a bad command kill the bridge
                 emit({'kind': 'ack', 'id': cmd.get('id'), 'ok': False, 'error': str(e)})
         t = time.monotonic()
@@ -704,6 +729,26 @@ class RmfFlow:
         if msgs:
             self.new_batch(msgs, [])
         emit({'kind': 'ack', 'id': cmd.get('id'), 'ok': True, 'count': len(msgs)})
+
+    # ---- VDA 5050 mode: live conversion trace (developer view)
+    def vdatrace_cmd(self, cmd):
+        """on: subscribe /vda5050/trace (the VDA 5050 bridge then starts sampling: ~1 record per robot and topic per
+        second, commands always); off: unsubscribe (the bridge stops building records). Nothing extra is asked of the
+        robots - the bridge samples the messages it converts anyway."""
+        on = bool(cmd.get('on'))
+        if on and self.trace_sub is None:
+            self.trace_sub = self.node.create_subscription(String, '/vda5050/trace', self.on_trace, 50)
+        elif not on and self.trace_sub is not None:
+            self.node.destroy_subscription(self.trace_sub)
+            self.trace_sub = None
+        emit({'kind': 'ack', 'id': cmd.get('id'), 'ok': True, 'text': f"VDA 5050 trace {'on' if on else 'off'}"})
+
+    def on_trace(self, m):
+        try:
+            rec = json.loads(m.data)
+        except ValueError:
+            return
+        emit({'kind': 'vdatrace', 'rec': rec})
 
     # ---- manual control (RViz-style): pose estimate, Nav2 goal, cancel - for debugging / lost localization
     def manual(self, cmd):
