@@ -1,4 +1,4 @@
-// The demo task list of ~/ros2_fleet/wms_v2.py. The live dashboard reads it from the script itself through the
+// The demo task list of ~/ros2_fleet/scripts/tasks/wms_v2.py. The live dashboard reads it from the script itself through the
 // control server (GET /api/wms/demo), so edits to the script show up; this copy is only the fallback for the
 // simulator / when the control server is not reachable.
 export interface WmsDemoTask {

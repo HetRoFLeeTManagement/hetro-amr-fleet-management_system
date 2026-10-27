@@ -8,7 +8,7 @@ laptop router); JSON lines out on stdout, JSON commands in on stdin.
 2. The Open-RMF task flow (read-only): task requests, dispatcher responses, bid notices, fleet bids,
    dispatch decisions, task states (with the route legs), fleet states, adapter heartbeats.
                                                                               -> {"kind": "rmf"}
-3. Task generation, the SAME mechanism as ~/ros2_fleet/wms_v2.py: one patrol (or delivery) `dispatch_task_request` per
+3. Task generation, the SAME mechanism as ~/ros2_fleet/scripts/tasks/wms_v2.py: one patrol (or delivery) `dispatch_task_request` per
    entry, request_id "wms_<prefix>_<uuid[:8]>", requester "wms", ApiRequest on /task_api_requests with
    RELIABLE + TRANSIENT_LOCAL, published by a short-lived publisher (created, 1 s for discovery, publish,
    closed) exactly like the script - a long-lived latched publisher would replay old requests to a
@@ -232,7 +232,7 @@ def emit(obj):
 # --------------------------------------------------------------------------- Open-RMF task flow
 
 def make_patrol(places, rounds=1):
-    """Verbatim from ~/ros2_fleet/wms_v2.py."""
+    """Verbatim from ~/ros2_fleet/scripts/tasks/wms_v2.py."""
     return {
         "type": "dispatch_task_request",
         "request": {

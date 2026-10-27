@@ -21,8 +21,13 @@ const HOME = os.homedir();
 const PORT = Number(process.env.CONTROL_PORT ?? 8787);
 const HOST = process.env.CONTROL_HOST ?? '127.0.0.1';
 const ALLOW_LAN = process.env.CONTROL_ALLOW_LAN === '1';
-const FLEET_SCRIPT = process.env.FLEET_SCRIPT ?? path.join(HOME, 'Desktop/Fleet_Zenoh.sh');
-const ROS2_FLEET = process.env.ROS2_FLEET ?? path.join(HOME, 'ros2_fleet');
+// The workspace this dashboard sits in (<ws>/fms_dashboard/dashboard/server/ -> <ws>), so a clone works in any folder.
+const ROS2_FLEET = process.env.ROS2_FLEET ?? path.resolve(path.dirname(new URL(import.meta.url).pathname), '../../..');
+// Every fleet script lives in ~/ros2_fleet/scripts since 2026-10-27 (was ~/Desktop and src/vda5050_connector/launcher):
+//   scripts/fleet_common.sh (robots, IPs, SSH users, containers), scripts/zenoh/, scripts/vda5050/, scripts/tasks/
+const SCRIPTS = process.env.FLEET_SCRIPTS ?? path.join(ROS2_FLEET, 'scripts');
+const FLEET_SCRIPT = process.env.FLEET_SCRIPT ?? path.join(SCRIPTS, 'zenoh/Fleet_Zenoh.sh');
+const FLEET_COMMON = process.env.FLEET_COMMON ?? path.join(SCRIPTS, 'fleet_common.sh');
 const LAPTOP_ROUTER = { host: process.env.LAPTOP_ROUTER_IP ?? '192.168.0.140', port: 7447 };
 const LOG_DIR = path.join(ROS2_FLEET, 'log/dashboard_control');
 fs.mkdirSync(LOG_DIR, { recursive: true });
@@ -42,7 +47,7 @@ const ZENOH_ENV =
 //          Robot-internal topics (scan, costmaps, plans) do not reach the laptop in this mode.
 // The choice is kept in dashboard_data/comm_mode.json; switching needs every robot back on its dock (see /api/mode).
 const VDA_ROOT = process.env.VDA_ROOT ?? path.join(ROS2_FLEET, 'src/vda5050_connector');
-const VDA_SCRIPT = path.join(VDA_ROOT, 'launcher/Fleet_VDA.sh');
+const VDA_SCRIPT = path.join(SCRIPTS, 'vda5050/Fleet_VDA.sh'); // code + dds/ stay in VDA_ROOT
 const BROKER = { host: '127.0.0.1', port: 1883 };
 const VDA_ENV = `source ${VDA_ROOT}/dds/env_localhost.sh >/dev/null && export PYTHONUNBUFFERED=1 RCUTILS_LOGGING_BUFFERED_STREAM=0`;
 const MODES = ['zenoh', 'vda'];
@@ -341,7 +346,7 @@ function checkLaptopRouter() {
 /** `[robot]="value"` entries of one `declare -A NAME=( … )` block in fleet_common.sh. */
 function readAssoc(name) {
   try {
-    const text = fs.readFileSync(path.join(path.dirname(FLEET_SCRIPT), 'fleet_common.sh'), 'utf8');
+    const text = fs.readFileSync(FLEET_COMMON, 'utf8');
     const block = text.match(new RegExp(`declare -A ${name}=\\(([\\s\\S]*?)\\)\\s*$`, 'm'))?.[1] ?? '';
     return Object.fromEntries([...block.matchAll(/\[([A-Za-z0-9_]+)\]=(?:"([^"]*)"|([^\s")]+))/g)].map(m => [m[1], m[2] ?? m[3]]));
   } catch {
@@ -975,7 +980,7 @@ function sendEvent(name, payload) {
 
 // ---------------------------------------------------------------- WMS demo tasks (wms_v2.py)
 
-const WMS_SCRIPT = process.env.WMS_SCRIPT ?? path.join(ROS2_FLEET, 'wms_v2.py');
+const WMS_SCRIPT = process.env.WMS_SCRIPT ?? path.join(SCRIPTS, 'tasks/wms_v2.py');
 const PLACE_RE = /^[A-Za-z0-9_]+$/;
 
 /** The `tasks = [ ("task1", ["3"]), … ]` list of wms_v2.py, read fresh each time so edits show up. */
@@ -1027,7 +1032,6 @@ const robotLogDir = () => (mode === 'vda' ? 'vda_logs' : 'zenoh_logs');
 const USER_OF = readAssoc('USER');
 const CTR_OF = readAssoc('CTR');
 const WS_OF = readAssoc('WS');
-const FLEET_COMMON = path.join(path.dirname(FLEET_SCRIPT), 'fleet_common.sh');
 const MAX_STREAMS = 12;
 let streams = 0;
 

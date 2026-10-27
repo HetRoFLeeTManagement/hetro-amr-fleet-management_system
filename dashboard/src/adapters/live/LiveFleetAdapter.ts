@@ -56,7 +56,7 @@ const BID_REVEAL_MS = 700; // bids appear one after another while "Bidding" is s
  * - robot topics (pose, battery, speed) — works as soon as a robot stack is up, RMF or not;
  * - the Open-RMF task flow (request → dispatcher → auction → bids → award → execution) and each robot's
  *   itinerary in the traffic schedule, i.e. the lanes RMF planned, drawn node by node.
- * Tasks are generated like ~/ros2_fleet/wms_v2.py (one patrol request per place, see fleet_bridge.py).
+ * Tasks are generated like ~/ros2_fleet/scripts/tasks/wms_v2.py (one patrol request per place, see fleet_bridge.py).
  */
 export class LiveFleetAdapter implements FleetAdapter {
   readonly capabilities = { estop: true };
