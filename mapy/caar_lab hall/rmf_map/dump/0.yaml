@@ -1,0 +1,581 @@
+building_name: warehousermf
+levels:
+  L1:
+    lanes:
+    - - 0
+      - 1
+      - {is_bidirectional: false, speed_limit: 0.0}
+    - - 1
+      - 2
+      - {is_bidirectional: false, speed_limit: 0.0}
+    - - 2
+      - 3
+      - {is_bidirectional: false, speed_limit: 0.0}
+    - - 4
+      - 5
+      - {is_bidirectional: false, speed_limit: 0.0}
+    - - 6
+      - 7
+      - {is_bidirectional: false, speed_limit: 0.0}
+    - - 7
+      - 8
+      - {is_bidirectional: false, speed_limit: 0.0}
+    - - 9
+      - 10
+      - {is_bidirectional: false, speed_limit: 0.0}
+    - - 10
+      - 11
+      - {is_bidirectional: false, speed_limit: 0.0}
+    - - 12
+      - 13
+      - {is_bidirectional: false, speed_limit: 0.0}
+    - - 13
+      - 14
+      - {is_bidirectional: false, speed_limit: 0.0}
+    - - 14
+      - 15
+      - {is_bidirectional: false, speed_limit: 0.0}
+    - - 15
+      - 16
+      - {is_bidirectional: false, speed_limit: 0.0}
+    - - 16
+      - 17
+      - {is_bidirectional: false, speed_limit: 0.0}
+    - - 17
+      - 18
+      - {is_bidirectional: false, speed_limit: 0.0}
+    - - 18
+      - 19
+      - {is_bidirectional: false, speed_limit: 0.0}
+    - - 20
+      - 21
+      - {is_bidirectional: false, speed_limit: 0.0}
+    - - 21
+      - 22
+      - {is_bidirectional: false, speed_limit: 0.0}
+    - - 22
+      - 23
+      - {is_bidirectional: false, speed_limit: 0.0}
+    - - 24
+      - 25
+      - {is_bidirectional: false, speed_limit: 0.0}
+    - - 26
+      - 27
+      - {is_bidirectional: false, speed_limit: 0.0}
+    - - 27
+      - 28
+      - {is_bidirectional: false, speed_limit: 0.0}
+    - - 28
+      - 22
+      - {is_bidirectional: false, speed_limit: 0.0}
+    - - 21
+      - 29
+      - {is_bidirectional: false, speed_limit: 0.0}
+    - - 29
+      - 30
+      - {is_bidirectional: false, speed_limit: 0.0}
+    - - 30
+      - 31
+      - {is_bidirectional: false, speed_limit: 0.0}
+    - - 32
+      - 33
+      - {is_bidirectional: false, speed_limit: 0.0}
+    - - 34
+      - 35
+      - {is_bidirectional: false, speed_limit: 0.0}
+    - - 36
+      - 37
+      - {is_bidirectional: false, speed_limit: 0.0}
+    - - 37
+      - 38
+      - {is_bidirectional: false, speed_limit: 0.0}
+    - - 38
+      - 20
+      - {is_bidirectional: false, speed_limit: 0.0}
+    - - 12
+      - 39
+      - {is_bidirectional: false, speed_limit: 0.0}
+    - - 39
+      - 40
+      - {is_bidirectional: false, speed_limit: 0.0}
+    - - 40
+      - 41
+      - {is_bidirectional: false, speed_limit: 0.0}
+    - - 42
+      - 43
+      - {is_bidirectional: false, speed_limit: 0.0}
+    - - 7
+      - 44
+      - {speed_limit: 0.0}
+    - - 44
+      - 7
+      - {speed_limit: 0.0}
+    - - 44
+      - 45
+      - {speed_limit: 0.0}
+    - - 45
+      - 44
+      - {speed_limit: 0.0}
+    - - 33
+      - 46
+      - {speed_limit: 0.0}
+    - - 46
+      - 33
+      - {speed_limit: 0.0}
+    - - 3
+      - 26
+      - {is_bidirectional: false, speed_limit: 0.0}
+    - - 26
+      - 31
+      - {is_bidirectional: false, speed_limit: 0.0}
+    - - 31
+      - 36
+      - {is_bidirectional: false, speed_limit: 0.0}
+    - - 36
+      - 41
+      - {is_bidirectional: false, speed_limit: 0.0}
+    - - 41
+      - 9
+      - {is_bidirectional: false, speed_limit: 0.0}
+    - - 10
+      - 40
+      - {is_bidirectional: false, speed_limit: 0.0}
+    - - 40
+      - 37
+      - {is_bidirectional: false, speed_limit: 0.0}
+    - - 37
+      - 30
+      - {is_bidirectional: false, speed_limit: 0.0}
+    - - 30
+      - 27
+      - {is_bidirectional: false, speed_limit: 0.0}
+    - - 27
+      - 2
+      - {is_bidirectional: false, speed_limit: 0.0}
+    - - 1
+      - 28
+      - {is_bidirectional: false, speed_limit: 0.0}
+    - - 28
+      - 29
+      - {is_bidirectional: false, speed_limit: 0.0}
+    - - 29
+      - 38
+      - {is_bidirectional: false, speed_limit: 0.0}
+    - - 38
+      - 39
+      - {is_bidirectional: false, speed_limit: 0.0}
+    - - 39
+      - 11
+      - {is_bidirectional: false, speed_limit: 0.0}
+    - - 11
+      - 12
+      - {is_bidirectional: false, speed_limit: 0.0}
+    - - 2
+      - 47
+      - {speed_limit: 0.0}
+    - - 47
+      - 2
+      - {speed_limit: 0.0}
+    - - 3
+      - 48
+      - {speed_limit: 0.0}
+    - - 48
+      - 3
+      - {speed_limit: 0.0}
+    - - 23
+      - 0
+      - {is_bidirectional: false, speed_limit: 0.0}
+    - - 12
+      - 49
+      - {is_bidirectional: false, speed_limit: 0.0}
+    - - 49
+      - 20
+      - {is_bidirectional: false, speed_limit: 0.0}
+    - - 19
+      - 49
+      - {is_bidirectional: false, speed_limit: 0.0}
+    - - 23
+      - 50
+      - {is_bidirectional: false, speed_limit: 0.0}
+    - - 50
+      - 51
+      - {is_bidirectional: false, speed_limit: 0.0}
+    - - 51
+      - 52
+      - {is_bidirectional: false, speed_limit: 0.0}
+    - - 52
+      - 53
+      - {is_bidirectional: false, speed_limit: 0.0}
+    - - 53
+      - 54
+      - {is_bidirectional: false, speed_limit: 0.0}
+    - - 55
+      - 56
+      - {is_bidirectional: false, speed_limit: 0.0}
+    - - 56
+      - 57
+      - {is_bidirectional: false, speed_limit: 0.0}
+    - - 57
+      - 58
+      - {is_bidirectional: false, speed_limit: 0.0}
+    - - 58
+      - 59
+      - {is_bidirectional: false, speed_limit: 0.0}
+    - - 59
+      - 0
+      - {is_bidirectional: false, speed_limit: 0.0}
+    - - 50
+      - 59
+      - {speed_limit: 0.0}
+    - - 59
+      - 50
+      - {speed_limit: 0.0}
+    - - 59
+      - 60
+      - {speed_limit: 0.0}
+    - - 60
+      - 59
+      - {speed_limit: 0.0}
+    - - 51
+      - 58
+      - {speed_limit: 0.0}
+    - - 58
+      - 51
+      - {speed_limit: 0.0}
+    - - 58
+      - 61
+      - {speed_limit: 0.0}
+    - - 61
+      - 58
+      - {speed_limit: 0.0}
+    - - 52
+      - 57
+      - {speed_limit: 0.0}
+    - - 57
+      - 52
+      - {speed_limit: 0.0}
+    - - 57
+      - 62
+      - {speed_limit: 0.0}
+    - - 62
+      - 57
+      - {speed_limit: 0.0}
+    - - 53
+      - 56
+      - {speed_limit: 0.0}
+    - - 56
+      - 53
+      - {speed_limit: 0.0}
+    - - 56
+      - 63
+      - {speed_limit: 0.0}
+    - - 63
+      - 56
+      - {speed_limit: 0.0}
+    - - 54
+      - 55
+      - {speed_limit: 0.0}
+    - - 55
+      - 54
+      - {speed_limit: 0.0}
+    - - 55
+      - 64
+      - {speed_limit: 0.0}
+    - - 64
+      - 55
+      - {speed_limit: 0.0}
+    - - 3
+      - 65
+      - {is_bidirectional: false, speed_limit: 0.0}
+    - - 65
+      - 4
+      - {is_bidirectional: false, speed_limit: 0.0}
+    - - 25
+      - 66
+      - {is_bidirectional: false, speed_limit: 0.0}
+    - - 66
+      - 26
+      - {is_bidirectional: false, speed_limit: 0.0}
+    - - 31
+      - 67
+      - {is_bidirectional: false, speed_limit: 0.0}
+    - - 67
+      - 32
+      - {is_bidirectional: false, speed_limit: 0.0}
+    - - 35
+      - 68
+      - {is_bidirectional: false, speed_limit: 0.0}
+    - - 68
+      - 36
+      - {is_bidirectional: false, speed_limit: 0.0}
+    - - 41
+      - 69
+      - {is_bidirectional: false, speed_limit: 0.0}
+    - - 69
+      - 42
+      - {is_bidirectional: false, speed_limit: 0.0}
+    - - 8
+      - 70
+      - {is_bidirectional: false, speed_limit: 0.0}
+    - - 70
+      - 9
+      - {is_bidirectional: false, speed_limit: 0.0}
+    - - 70
+      - 69
+      - {is_bidirectional: false, speed_limit: 0.0}
+    - - 69
+      - 68
+      - {is_bidirectional: false, speed_limit: 0.0}
+    - - 68
+      - 67
+      - {is_bidirectional: false, speed_limit: 0.0}
+    - - 67
+      - 66
+      - {is_bidirectional: false, speed_limit: 0.0}
+    - - 66
+      - 65
+      - {is_bidirectional: false, speed_limit: 0.0}
+    - - 4
+      - 25
+      - {is_bidirectional: false, speed_limit: 0.0}
+    - - 25
+      - 32
+      - {is_bidirectional: false, speed_limit: 0.0}
+    - - 32
+      - 35
+      - {is_bidirectional: false, speed_limit: 0.0}
+    - - 35
+      - 42
+      - {is_bidirectional: false, speed_limit: 0.0}
+    - - 42
+      - 8
+      - {is_bidirectional: false, speed_limit: 0.0}
+    - - 6
+      - 43
+      - {is_bidirectional: false, speed_limit: 0.0}
+    - - 43
+      - 34
+      - {is_bidirectional: false, speed_limit: 0.0}
+    - - 34
+      - 33
+      - {is_bidirectional: false, speed_limit: 0.0}
+    - - 33
+      - 24
+      - {is_bidirectional: false, speed_limit: 0.0}
+    - - 24
+      - 5
+      - {is_bidirectional: false, speed_limit: 0.0}
+    vertices:
+    - - -0.22538227
+      - 1.589219
+      - {name: ''}
+    - - -0.5959915000000001
+      - 0.536162
+      - {is_holding_point: true, name: '1'}
+    - - -0.5721903
+      - -0.9849995400000001
+      - {is_holding_point: true, name: '7'}
+    - - -0.6265249000000002
+      - -2.4451945
+      - {is_holding_point: true, name: '13'}
+    - - -0.5658668000000001
+      - -5.142776
+      - {is_holding_point: true, name: '25'}
+    - - -0.54236054
+      - -6.6045966
+      - {is_holding_point: true, name: '31'}
+    - - -6.1575384
+      - -6.65323
+      - {is_holding_point: true, name: '36'}
+    - - -6.1148295
+      - -5.8847156
+      - {name: ''}
+    - - -6.1133986
+      - -5.0923620000000005
+      - {is_holding_point: true, name: '30'}
+    - - -6.170694000000001
+      - -2.4085646
+      - {is_holding_point: true, name: '18'}
+    - - -6.1580596000000005
+      - -0.9383969000000001
+      - {is_holding_point: true, name: '12'}
+    - - -6.1387057
+      - 0.54225546
+      - {is_holding_point: true, name: '6'}
+    - - -5.043589000000001
+      - 1.5174482000000002
+      - {name: ''}
+    - - -4.956022000000001
+      - 2.6252217000000004
+      - {name: ''}
+    - - -5.033985000000001
+      - 3.2237554000000004
+      - {name: ''}
+    - - -5.586416700000001
+      - 3.3684988
+      - {name: ''}
+    - - -5.4908857
+      - 4.355808
+      - {is_holding_point: true, name: HELLO_PATIL_UNCLE}
+    - - -4.5311522
+      - 4.527684700000001
+      - {name: ''}
+    - - -4.4753704
+      - 3.4409
+      - {name: ''}
+    - - -4.476902
+      - 2.4935758000000003
+      - {name: ''}
+    - - -3.9430013000000006
+      - 1.5083077
+      - {name: ''}
+    - - -2.8131611000000003
+      - 1.4859807
+      - {name: ''}
+    - - -1.7435349
+      - 1.506791
+      - {name: ''}
+    - - -0.91808
+      - 1.5400178000000002
+      - {name: ''}
+    - - -1.7034867
+      - -6.63729
+      - {is_holding_point: true, name: '32'}
+    - - -1.7110717000000002
+      - -5.1721916
+      - {is_holding_point: true, name: '26'}
+    - - -1.7542224000000002
+      - -2.4416914
+      - {is_holding_point: true, name: '14'}
+    - - -1.7682011
+      - -1.0045259
+      - {is_holding_point: true, name: '8'}
+    - - -1.7373343000000003
+      - 0.51500106
+      - {is_holding_point: true, name: '2'}
+    - - -2.8214576000000005
+      - 0.5123404000000001
+      - {is_holding_point: true, name: '3'}
+    - - -2.9100025000000005
+      - -0.9763421
+      - {is_holding_point: true, name: '9'}
+    - - -2.9333262
+      - -2.4643030000000006
+      - {is_holding_point: true, name: '15'}
+    - - -2.8969166000000004
+      - -5.137778300000001
+      - {is_holding_point: true, name: '27'}
+    - - -2.8644164
+      - -6.6534157
+      - {is_holding_point: true, name: '33'}
+    - - -4.0753703
+      - -6.617137400000001
+      - {is_holding_point: true, name: '34'}
+    - - -4.068303
+      - -5.084613000000001
+      - {is_holding_point: true, name: '28'}
+    - - -4.063089
+      - -2.4355480000000003
+      - {is_holding_point: true, name: '16'}
+    - - -4.024549
+      - -0.9622071000000001
+      - {is_holding_point: true, name: '10'}
+    - - -3.997853
+      - 0.5160439
+      - {is_holding_point: true, name: '4'}
+    - - -5.1364775
+      - 0.5099839
+      - {is_holding_point: true, name: '5'}
+    - - -5.1578226
+      - -0.9433961500000001
+      - {is_holding_point: true, name: '11'}
+    - - -5.172177
+      - -2.4172063
+      - {is_holding_point: true, name: '17'}
+    - - -5.182797000000001
+      - -5.085075400000001
+      - {is_holding_point: true, name: '29'}
+    - - -5.1667104
+      - -6.611481700000001
+      - {is_holding_point: true, name: '35'}
+    - - -6.955226
+      - -5.8843884
+      - {name: ''}
+    - - -7.602146000000001
+      - -5.876635
+      - {is_holding_point: true, name: SLOWPOK}
+    - - -2.7950015
+      - -7.654627
+      - {is_holding_point: true, name: DARKRAI}
+    - - -0.04022467
+      - -0.9498497000000001
+      - {is_holding_point: true, name: PIKACHU}
+    - - 0.0073975325
+      - -2.5296981000000005
+      - {is_holding_point: true, name: CHARMENDER}
+    - - -4.404498
+      - 1.4978898000000003
+      - {name: ''}
+    - - -1.0390356
+      - 2.8817413
+      - {name: ''}
+    - - -1.0620878000000002
+      - 3.6935213
+      - {name: ''}
+    - - -1.0918493
+      - 4.527753400000001
+      - {name: ''}
+    - - -1.0898378
+      - 5.375031
+      - {name: ''}
+    - - -1.0977737
+      - 6.250503000000001
+      - {name: ''}
+    - - -0.5028621
+      - 6.2464275
+      - {name: ''}
+    - - -0.51008874
+      - 5.397684
+      - {name: ''}
+    - - -0.50452054
+      - 4.5867395
+      - {name: ''}
+    - - -0.46855912000000005
+      - 3.7361417000000006
+      - {name: ''}
+    - - -0.45036787
+      - 2.9055102
+      - {name: ''}
+    - - 0.0
+      - 2.9000000000000004
+      - {is_holding_point: true, name: limo1_dock}
+    - - 0.0
+      - 3.75
+      - {is_charger: true, is_holding_point: true, is_parking_spot: true, name: limo2_dock}
+    - - 0.0
+      - 4.6000000000000005
+      - {is_charger: true, is_holding_point: true, is_parking_spot: true, name: hiwonder1_dock}
+    - - 0.0
+      - 5.4
+      - {is_charger: true, is_holding_point: true, is_parking_spot: true, name: hiwonder2_dock}
+    - - 0.0
+      - 6.25
+      - {is_charger: true, is_holding_point: true, is_parking_spot: true, name: turtlebot_dock}
+    - - -0.60646164
+      - -3.7812483
+      - {is_holding_point: true, name: '19'}
+    - - -1.7258736
+      - -3.7900693
+      - {is_holding_point: true, name: '20'}
+    - - -2.9198380000000004
+      - -3.7922199
+      - {is_holding_point: true, name: '21'}
+    - - -4.054143
+      - -3.7872825
+      - {is_holding_point: true, name: '22'}
+    - - -5.1555724000000005
+      - -3.8063917
+      - {is_holding_point: true, name: '23'}
+    - - -6.1238146
+      - -3.8186438
+      - {is_holding_point: true, name: '24'}

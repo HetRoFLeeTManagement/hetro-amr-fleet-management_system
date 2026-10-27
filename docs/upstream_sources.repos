@@ -1,0 +1,97 @@
+# REFERENCE ONLY - do not `vcs import` this file into the workspace.
+# Exact upstream commits of the sources that are already included in src/ as plain files (Open-RMF, rmw_zenoh 0.1.11,
+# VDA 5050 references). To rebuild from upstream instead, clone these into an empty workspace.
+# (zenoh-plugin-ros2dds was retired in 2026-09 and is not needed.)
+repositories:
+  src/rmf/ament_cmake_catch2:
+    type: git
+    url: https://github.com/open-rmf/ament_cmake_catch2.git
+    version: d52499c04c787c712810d3c778d524a17736de54
+  src/rmf/rmf_api_msgs:
+    type: git
+    url: https://github.com/open-rmf/rmf_api_msgs.git
+    version: f61c13048a2b00063c22cf955f4b279053eccba2
+  src/rmf/rmf_battery:
+    type: git
+    url: https://github.com/open-rmf/rmf_battery.git
+    version: cbd434039806f9d2cc74191a971969a715d1bb4f
+  src/rmf/rmf_building_map_msgs:
+    type: git
+    url: https://github.com/open-rmf/rmf_building_map_msgs.git
+    version: 0a49bd88ae5d1a2ec8f332a1a1c1e5807b9e16d6
+  src/rmf/rmf_internal_msgs:
+    type: git
+    url: https://github.com/open-rmf/rmf_internal_msgs.git
+    version: 26a7f25740ad28c7a838ef7407dba38304a564f5
+  src/rmf/rmf_ros2:
+    type: git
+    url: https://github.com/open-rmf/rmf_ros2.git
+    version: 6978eae2a8b022f57bac22cf3102dff271900b7b
+  src/rmf/rmf_task:
+    type: git
+    url: https://github.com/open-rmf/rmf_task.git
+    version: 3943e852dc44414bdb38c57c10da6c8e29618c06
+  src/rmf/rmf_traffic:
+    type: git
+    url: https://github.com/open-rmf/rmf_traffic.git
+    version: 39f09e7971c8e666e12c8e9b12199014f631c0bb
+  src/rmf/rmf_traffic_editor:
+    type: git
+    url: https://github.com/open-rmf/rmf_traffic_editor.git
+    version: 922a66315fb374a8c4640a4f25ad447c4c58b218
+  src/rmf/rmf_utils:
+    type: git
+    url: https://github.com/open-rmf/rmf_utils.git
+    version: 54cc7f6842b88b72bd125d34a8000833dd2b8a38
+  src/rmf/rmf_visualization:
+    type: git
+    url: https://github.com/open-rmf/rmf_visualization.git
+    version: 6c06184c3ec33441b2f94d356c2d43df4233b74a
+  src/rmf/rmf_visualization_msgs:
+    type: git
+    url: https://github.com/open-rmf/rmf_visualization_msgs.git
+    version: 91ce3fdd1449108d551917f541345db27fa7eac0
+  src/rmw_zenoh:
+    type: git
+    url: https://github.com/ros2/rmw_zenoh.git
+    version: 93828796adeeb0dfd0bae3baffafd741cb322863
+  src/vda5050_connector/amr_side/ros_amr_interop:
+    type: git
+    url: https://github.com/inorbit-ai/ros_amr_interop.git
+    version: ad0674d516a59371a3c90594e72cc5b622ea4fc3
+  src/vda5050_connector/amr_side/vda5050_adapter_examples:
+    type: git
+    url: https://github.com/inorbit-ai/vda5050_adapter_examples.git
+    version: a7ad9a755ad446286420c86a56c14bbb493c1b7c
+  src/vda5050_connector/laptop_side/reference/eiu-vda5050-support-open-rmf:
+    type: git
+    url: https://github.com/NhatTran-97/eiu-vda5050-support-open-rmf.git
+    version: 37d6619aead654c01fdf1e323e827b7af31429c7
+  src/vda5050_connector/laptop_side/reference/rover_rmf:
+    type: git
+    url: https://github.com/RaduPotlog/rover_rmf.git
+    version: 18a538b2a2571792322969d55e227eac312fcdaa
+  src/vda5050_connector/laptop_side/vda5050_core:
+    type: git
+    url: https://github.com/ros-industrial/vda5050_core.git
+    version: 8c16ee9efa60c0cd4d57e5a1957e20a6bace1668
+  src/vda5050_connector/spec/VDA5050:
+    type: git
+    url: https://github.com/VDA5050/VDA5050.git
+    version: 9c45639c1559cfc307f1a92745450229a6ea4b32
+  src/zenoh-plugin-ros2dds:
+    type: git
+    url: https://github.com/eclipse-zenoh/zenoh-plugin-ros2dds.git
+    version: d99c1b0ce24f0ec5bb238db2cf6485756fbf71e9
+  thirdparty/menge_vendor:
+    type: git
+    url: https://github.com/open-rmf/menge_vendor.git
+    version: 9ac199bf09142be4030ce021a5b9955247717f83
+  thirdparty/nlohmann_json_schema_validator_vendor:
+    type: git
+    url: https://github.com/open-rmf/nlohmann_json_schema_validator_vendor.git
+    version: 43358d96f0a458f798d2d347d18ef7177042d304
+  thirdparty/pybind11_json_vendor:
+    type: git
+    url: https://github.com/open-rmf/pybind11_json_vendor
+    version: cba8192a27a3424ba093079352b3a16187824732

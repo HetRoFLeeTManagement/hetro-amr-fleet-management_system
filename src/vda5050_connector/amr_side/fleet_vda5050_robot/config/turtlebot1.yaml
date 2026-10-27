@@ -1,0 +1,30 @@
+# Robot side of the VDA 5050 link for turtlebot1. ROS names = the robot's existing topics (read/called, never changed).
+robot:
+  name: "turtlebot1"                       # ROS namespace
+  manufacturer: "ROBOTIS"               # VDA 5050 identity -> MQTT uagv/v2/ROBOTIS/turtlebot1/...
+  serial_number: "turtlebot1"
+  fleet: "turtlebot_fleet"                      # RMF fleet: heartbeat fms/v1/heartbeat/turtlebot_fleet -> local /rmf_fleet_heartbeat
+  base_frame: "turtlebot1_base_footprint"                 # TF map -> base_frame = agvPosition
+  map_id: "L1"
+  battery: {topic: "/turtlebot1/battery_state", type: "battery_state", empty_v: 11.0, full_v: 12.6}
+
+ros:
+  map_frame: "map"
+  nav_action: "/turtlebot1/navigate_to_pose"
+  amcl_topic: "/turtlebot1/amcl_pose"
+  odom_topic: "/turtlebot1/odom"
+  initialpose_topic: "/turtlebot1/initialpose"
+  heartbeat_topic: "/rmf_fleet_heartbeat"
+  relay_heartbeat: true            # republish the laptop heartbeat locally (keeps rmf_watchdog.py working)
+
+mqtt:
+  host: "192.168.0.140"            # broker on the laptop
+  port: 1883
+  keepalive_s: 5
+
+rates:
+  visualization_hz: 5.0            # pose + velocity
+  visualization_idle_hz: 2.5       # when idle (no order, not moving) - saves Wi-Fi
+  state_period_s: 1.0              # full state (also sent at once on every event)
+  pose_max_age_s: 1.0              # TF older than this -> positionInitialized false
+  data_max_age_s: 5.0              # battery / jack older than this -> treated as unknown

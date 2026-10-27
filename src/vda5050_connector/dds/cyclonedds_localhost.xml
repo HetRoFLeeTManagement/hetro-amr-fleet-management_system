@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!--
+  CycloneDDS: keep ALL ROS 2 traffic of this machine on the loopback interface (127.0.0.1).
+
+  Used by the VDA 5050 bridge (laptop) and, later, the robot side: ROS stays inside the machine,
+  only the VDA 5050 JSON leaves it, over MQTT. Select it with
+      export RMW_IMPLEMENTATION=rmw_cyclonedds_cpp
+      export ROS_DOMAIN_ID=0
+      export CYCLONEDDS_URI=file://<this file>
+  (dds/env_localhost.sh does exactly that).
+
+  * NetworkInterface lo   : DDS binds to loopback only - nothing is sent on Wi-Fi / Ethernet.
+  * AllowMulticast false  : loopback has no MULTICAST flag on Linux; discovery is unicast to the peer below.
+  * Peer 127.0.0.1 + ParticipantIndex auto : every process on this machine gets its own port index and
+    is discovered by unicast probes to 127.0.0.1. MaxAutoParticipantIndex = how many ROS processes may run
+    at once (RMF + adapters + tools on the laptop, Nav2 as separate processes on a Limo) - 120 is plenty.
+  * Domain id="any"       : applies to whatever ROS_DOMAIN_ID is set (we use 0), so a different domain
+    can never fall back to the Wi-Fi default.
+-->
+<CycloneDDS xmlns="https://cdds.io/config"
+            xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+            xsi:schemaLocation="https://cdds.io/config https://raw.githubusercontent.com/eclipse-cyclonedds/cyclonedds/releases/0.10.x/etc/cyclonedds.xsd">
+  <Domain id="any">
+    <General>
+      <Interfaces>
+        <NetworkInterface name="lo"/>
+      </Interfaces>
+      <AllowMulticast>false</AllowMulticast>
+    </General>
+    <Discovery>
+      <ParticipantIndex>auto</ParticipantIndex>
+      <MaxAutoParticipantIndex>120</MaxAutoParticipantIndex>
+      <Peers>
+        <Peer Address="127.0.0.1"/>
+      </Peers>
+    </Discovery>
+  </Domain>
+</CycloneDDS>

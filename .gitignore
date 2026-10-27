@@ -1,0 +1,21 @@
+# ---- colcon output (also inside src/vda5050_connector, which is built on its own) ----
+build/
+install/
+log/
+
+# ---- fetched by `vcs import . < dependencies.repos` (not stored in this repo) ----
+# leading / = only the top-level folder (rmf_traffic has its own thirdparty/fcl that MUST be committed)
+/thirdparty/
+/fms_dashboard/
+
+# ---- local only ----
+# old files and backups (2026-10-27 clean-up)
+/backup/
+# large PDFs
+/docs/manuals/
+# runtime file the RMF schedule node writes into its working folder
+/.rmf_schedule_node.yaml
+__pycache__/
+*.pyc
+.pytest_cache/
+.claude/

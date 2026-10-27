@@ -1,0 +1,33 @@
+tb3_vda5050_bridge:
+  ros__parameters:
+    adapter_ns: "/vda5050_client_adapter"
+    odom_topic: "/diff_drive_controller/odom"
+    amcl_pose_topic: "/amcl_pose"
+    battery_topic: "/battery_state"
+    nav2_action_name: "navigate_to_pose"
+    map_id: "tb3_world"
+    nav2_frame_id: "map"
+    position_covariance_threshold: 0.5
+    supported_action_types:
+      - "initPosition"
+      - "startCharging"
+      - "stopCharging"
+    simulate_charging: false
+    initial_pose_topic: "/initialpose"
+
+    nav2_dispatch_timeout_sec: 120.0              # s
+    amcl_pose_timeout_sec: 10.0                   # s
+    pose_stale_move_tolerance_m: 0.15             # m
+    speed_limit_topic: "/speed_limit"
+    nav2_retry_period_sec: 2.0                    # s
+    odom_publish_min_interval_sec: 0.1            # s; 0 publishes every odometry message.
+    driver_status_lease_sec: 1.0                  # s; must not exceed adapter driver_status_max_lease.
+    default_allowed_deviation_xy: 0.5             # m
+    unconstrained_theta_rad: 3.0                  # rad
+    battery_voltage_full: 12.6                    # V
+    battery_voltage_empty: 9.0
+    initial_pose_covariance_xy: 0.25              # m^2
+    initial_pose_covariance_yaw: 0.06853891945200942  # rad^2
+    diagnostics_topic: "/diagnostics"
+    twist_mux_status_name: "twist_mux: Twist mux status"
+    navigation_velocity_source: "navigation"

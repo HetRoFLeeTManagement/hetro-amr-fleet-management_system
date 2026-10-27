@@ -1,0 +1,1548 @@
+{
+  "format_version": "0.1",
+  "properties": {
+    "name": "caar_lab_rmf_map"
+  },
+  "levels": {
+    "1": {
+      "properties": {
+        "name": "L1",
+        "elevation": 0.0
+      },
+      "anchors": {
+        "5": {
+          "Translate2D": [
+            -0.0,
+            -0.0
+          ]
+        },
+        "6": {
+          "Translate2D": [
+            -0.4951044,
+            0.6810044
+          ]
+        },
+        "7": {
+          "Translate2D": [
+            -1.2313972,
+            0.1460408
+          ]
+        },
+        "8": {
+          "Translate2D": [
+            -0.7610563,
+            -0.52480495
+          ]
+        },
+        "9": {
+          "Translate2D": [
+            -0.38347852,
+            -1.0557306
+          ]
+        },
+        "10": {
+          "Translate2D": [
+            0.7215737,
+            -0.2573074
+          ]
+        },
+        "11": {
+          "Translate2D": [
+            1.0069094,
+            -0.67977303
+          ]
+        },
+        "12": {
+          "Translate2D": [
+            -0.11409092,
+            -1.4613
+          ]
+        },
+        "13": {
+          "Translate2D": [
+            2.9996,
+            -2.1254315
+          ]
+        },
+        "14": {
+          "Translate2D": [
+            1.7236608,
+            -0.19890213
+          ]
+        },
+        "15": {
+          "Translate2D": [
+            1.424176,
+            0.22637391
+          ]
+        },
+        "16": {
+          "Translate2D": [
+            1.9550357,
+            0.57115877
+          ]
+        },
+        "17": {
+          "Translate2D": [
+            3.1377308,
+            -1.1317543
+          ]
+        },
+        "18": {
+          "Translate2D": [
+            4.6613817,
+            -0.08210063
+          ]
+        },
+        "19": {
+          "Translate2D": [
+            5.422873,
+            -1.1423306
+          ]
+        },
+        "20": {
+          "Translate2D": [
+            3.344417,
+            -2.655838
+          ]
+        },
+        "21": {
+          "Translate2D": [
+            5.22494,
+            0.34382117
+          ]
+        },
+        "22": {
+          "Translate2D": [
+            3.8809972,
+            -3.4255009
+          ]
+        },
+        "23": {
+          "Translate2D": [
+            1.2604778,
+            1.2287471
+          ]
+        },
+        "24": {
+          "Translate2D": [
+            0.59075975,
+            2.226685
+          ]
+        },
+        "25": {
+          "Translate2D": [
+            -0.19074011,
+            3.346284
+          ]
+        },
+        "26": {
+          "Translate2D": [
+            -0.9402759,
+            4.397137
+          ]
+        },
+        "27": {
+          "Translate2D": [
+            -1.7308309,
+            5.500596
+          ]
+        },
+        "28": {
+          "Translate2D": [
+            -2.575131,
+            6.6593456
+          ]
+        },
+        "29": {
+          "Translate2D": [
+            -0.02562046,
+            1.7746888
+          ]
+        },
+        "30": {
+          "Translate2D": [
+            -1.7598553,
+            7.2315383
+          ]
+        },
+        "31": {
+          "Translate2D": [
+            -0.945519,
+            7.748408
+          ]
+        },
+        "32": {
+          "Translate2D": [
+            -0.00039672852,
+            8.350489
+          ]
+        },
+        "33": {
+          "Translate2D": [
+            1.696759,
+            9.516151
+          ]
+        },
+        "34": {
+          "Translate2D": [
+            2.4706626,
+            8.411407
+          ]
+        },
+        "35": {
+          "Translate2D": [
+            3.2544413,
+            7.422439
+          ]
+        },
+        "36": {
+          "Translate2D": [
+            4.0306387,
+            6.271136
+          ]
+        },
+        "37": {
+          "Translate2D": [
+            4.771236,
+            5.1699433
+          ]
+        },
+        "38": {
+          "Translate2D": [
+            5.468666,
+            4.1859035
+          ]
+        },
+        "39": {
+          "Translate2D": [
+            6.0805492,
+            3.3781416
+          ]
+        },
+        "40": {
+          "Translate2D": [
+            5.282623,
+            2.8040435
+          ]
+        },
+        "41": {
+          "Translate2D": [
+            4.5128946,
+            2.2773635
+          ]
+        },
+        "42": {
+          "Translate2D": [
+            3.5609999,
+            1.7200232
+          ]
+        },
+        "43": {
+          "Translate2D": [
+            2.6802506,
+            1.1037083
+          ]
+        },
+        "44": {
+          "Translate2D": [
+            2.8356388,
+            0.59169745
+          ]
+        },
+        "45": {
+          "Translate2D": [
+            2.2380915,
+            0.14080703
+          ]
+        },
+        "46": {
+          "Translate2D": [
+            -0.94326305,
+            6.098639
+          ]
+        },
+        "47": {
+          "Translate2D": [
+            -0.16548967,
+            4.946688
+          ]
+        },
+        "48": {
+          "Translate2D": [
+            0.5934067,
+            3.8965235
+          ]
+        },
+        "49": {
+          "Translate2D": [
+            1.4034896,
+            2.7731156
+          ]
+        },
+        "50": {
+          "Translate2D": [
+            2.0810637,
+            1.8234756
+          ]
+        },
+        "51": {
+          "Translate2D": [
+            2.9908006,
+            2.4862733
+          ]
+        },
+        "52": {
+          "Translate2D": [
+            2.2565722,
+            3.4434147
+          ]
+        },
+        "53": {
+          "Translate2D": [
+            1.4824023,
+            4.542389
+          ]
+        },
+        "54": {
+          "Translate2D": [
+            0.6680043,
+            5.5607133
+          ]
+        },
+        "55": {
+          "Translate2D": [
+            -0.1223464,
+            6.637971
+          ]
+        },
+        "56": {
+          "Translate2D": [
+            0.7979293,
+            7.3122206
+          ]
+        },
+        "57": {
+          "Translate2D": [
+            1.5876353,
+            6.2518954
+          ]
+        },
+        "58": {
+          "Translate2D": [
+            2.357856,
+            5.159217
+          ]
+        },
+        "59": {
+          "Translate2D": [
+            3.1497571,
+            4.085543
+          ]
+        },
+        "60": {
+          "Translate2D": [
+            3.8552804,
+            3.096416
+          ]
+        },
+        "61": {
+          "Translate2D": [
+            0.93529654,
+            8.96815
+          ]
+        },
+        "62": {
+          "Translate2D": [
+            4.6844254,
+            3.6497111
+          ]
+        },
+        "63": {
+          "Translate2D": [
+            3.948551,
+            4.6795964
+          ]
+        },
+        "64": {
+          "Translate2D": [
+            3.2199016,
+            5.712216
+          ]
+        },
+        "65": {
+          "Translate2D": [
+            2.4110994,
+            6.8164077
+          ]
+        },
+        "66": {
+          "Translate2D": [
+            1.6752269,
+            7.890641
+          ]
+        },
+        "67": {
+          "Translate2D": [
+            -2.3730524,
+            5.048472
+          ]
+        },
+        "68": {
+          "Translate2D": [
+            2.9277802,
+            8.9526
+          ]
+        },
+        "69": {
+          "Translate2D": [
+            4.4751306,
+            6.7969885
+          ]
+        },
+        "70": {
+          "Translate2D": [
+            5.3679895,
+            1.7489494
+          ]
+        },
+        "71": {
+          "Translate2D": [
+            6.0243173,
+            0.88947916
+          ]
+        },
+        "72": {
+          "Translate2D": [
+            6.59925,
+            0.10933924
+          ]
+        },
+        "73": {
+          "Translate2D": [
+            7.15906,
+            -0.8488443
+          ]
+        },
+        "74": {
+          "Translate2D": [
+            7.5105844,
+            -1.3396823
+          ]
+        },
+        "75": {
+          "Translate2D": [
+            8.161753,
+            -0.9121244
+          ]
+        },
+        "76": {
+          "Translate2D": [
+            8.022833,
+            -0.21436405
+          ]
+        },
+        "77": {
+          "Translate2D": [
+            7.3554716,
+            0.6717789
+          ]
+        },
+        "78": {
+          "Translate2D": [
+            6.922549,
+            1.3020434
+          ]
+        },
+        "79": {
+          "Translate2D": [
+            6.3762083,
+            1.2515876
+          ]
+        },
+        "80": {
+          "Translate2D": [
+            5.7822013,
+            2.0131688
+          ]
+        },
+        "81": {
+          "Translate2D": [
+            3.969025,
+            1.1300442
+          ]
+        },
+        "204": {
+          "Translate2D": [
+            6.420725,
+            2.7585368
+          ]
+        },
+        "205": {
+          "Translate2D": [
+            5.9252443,
+            4.530302
+          ]
+        }
+      },
+      "drawings": {
+        "3": {
+          "properties": {
+            "name": "<Unnamed>",
+            "source": {
+              "Local": "../full_caar_lab_edited (1).pgm"
+            },
+            "pose": {
+              "trans": [
+                -15.7,
+                23.7,
+                0.0
+              ],
+              "rot": {
+                "yaw": {
+                  "deg": 0.0
+                }
+              }
+            },
+            "pixels_per_meter": 20.0
+          }
+        }
+      },
+      "rankings": {
+        "drawings": [
+          3
+        ]
+      }
+    }
+  },
+  "navigation": {
+    "guided": {
+      "graphs": {},
+      "ranking": [],
+      "lanes": {
+        "85": {
+          "anchors": [
+            6,
+            7
+          ],
+          "graphs": "All"
+        },
+        "86": {
+          "anchors": [
+            5,
+            8
+          ],
+          "graphs": "All"
+        },
+        "87": {
+          "anchors": [
+            7,
+            8
+          ],
+          "graphs": "All"
+        },
+        "88": {
+          "anchors": [
+            8,
+            9
+          ],
+          "graphs": "All"
+        },
+        "89": {
+          "anchors": [
+            9,
+            10
+          ],
+          "reverse": "Disable",
+          "graphs": "All"
+        },
+        "90": {
+          "anchors": [
+            11,
+            12
+          ],
+          "reverse": "Disable",
+          "graphs": "All"
+        },
+        "91": {
+          "anchors": [
+            12,
+            9
+          ],
+          "graphs": "All"
+        },
+        "92": {
+          "anchors": [
+            13,
+            14
+          ],
+          "reverse": "Disable",
+          "graphs": "All"
+        },
+        "93": {
+          "anchors": [
+            14,
+            11
+          ],
+          "reverse": "Disable",
+          "graphs": "All"
+        },
+        "94": {
+          "anchors": [
+            10,
+            15
+          ],
+          "reverse": "Disable",
+          "graphs": "All"
+        },
+        "95": {
+          "anchors": [
+            15,
+            16
+          ],
+          "reverse": "Disable",
+          "graphs": "All"
+        },
+        "96": {
+          "anchors": [
+            17,
+            18
+          ],
+          "reverse": "Disable",
+          "graphs": "All"
+        },
+        "97": {
+          "anchors": [
+            18,
+            19
+          ],
+          "reverse": "Disable",
+          "graphs": "All"
+        },
+        "98": {
+          "anchors": [
+            19,
+            20
+          ],
+          "reverse": "Disable",
+          "graphs": "All"
+        },
+        "99": {
+          "anchors": [
+            20,
+            13
+          ],
+          "reverse": "Disable",
+          "graphs": "All"
+        },
+        "100": {
+          "anchors": [
+            18,
+            21
+          ],
+          "graphs": "All"
+        },
+        "102": {
+          "anchors": [
+            20,
+            22
+          ],
+          "graphs": "All"
+        },
+        "104": {
+          "anchors": [
+            15,
+            14
+          ],
+          "reverse": "Disable",
+          "graphs": "All"
+        },
+        "105": {
+          "anchors": [
+            15,
+            23
+          ],
+          "reverse": "Disable",
+          "graphs": "All"
+        },
+        "106": {
+          "anchors": [
+            23,
+            24
+          ],
+          "reverse": "Disable",
+          "graphs": "All"
+        },
+        "107": {
+          "anchors": [
+            24,
+            25
+          ],
+          "reverse": "Disable",
+          "graphs": "All"
+        },
+        "108": {
+          "anchors": [
+            25,
+            26
+          ],
+          "reverse": "Disable",
+          "graphs": "All"
+        },
+        "109": {
+          "anchors": [
+            26,
+            27
+          ],
+          "reverse": "Disable",
+          "graphs": "All"
+        },
+        "110": {
+          "anchors": [
+            27,
+            28
+          ],
+          "reverse": "Disable",
+          "graphs": "All"
+        },
+        "111": {
+          "anchors": [
+            24,
+            29
+          ],
+          "graphs": "All"
+        },
+        "114": {
+          "anchors": [
+            28,
+            30
+          ],
+          "reverse": "Disable",
+          "graphs": "All"
+        },
+        "115": {
+          "anchors": [
+            30,
+            31
+          ],
+          "reverse": "Disable",
+          "graphs": "All"
+        },
+        "116": {
+          "anchors": [
+            31,
+            32
+          ],
+          "reverse": "Disable",
+          "graphs": "All"
+        },
+        "117": {
+          "anchors": [
+            33,
+            34
+          ],
+          "reverse": "Disable",
+          "graphs": "All"
+        },
+        "118": {
+          "anchors": [
+            34,
+            35
+          ],
+          "reverse": "Disable",
+          "graphs": "All"
+        },
+        "119": {
+          "anchors": [
+            35,
+            36
+          ],
+          "reverse": "Disable",
+          "graphs": "All"
+        },
+        "120": {
+          "anchors": [
+            36,
+            37
+          ],
+          "reverse": "Disable",
+          "graphs": "All"
+        },
+        "121": {
+          "anchors": [
+            37,
+            38
+          ],
+          "reverse": "Disable",
+          "graphs": "All"
+        },
+        "122": {
+          "anchors": [
+            38,
+            39
+          ],
+          "reverse": "Disable",
+          "graphs": "All"
+        },
+        "123": {
+          "anchors": [
+            39,
+            40
+          ],
+          "reverse": "Disable",
+          "graphs": "All"
+        },
+        "124": {
+          "anchors": [
+            40,
+            41
+          ],
+          "reverse": "Disable",
+          "graphs": "All"
+        },
+        "125": {
+          "anchors": [
+            41,
+            42
+          ],
+          "reverse": "Disable",
+          "graphs": "All"
+        },
+        "126": {
+          "anchors": [
+            42,
+            43
+          ],
+          "reverse": "Disable",
+          "graphs": "All"
+        },
+        "127": {
+          "anchors": [
+            43,
+            44
+          ],
+          "reverse": "Disable",
+          "graphs": "All"
+        },
+        "128": {
+          "anchors": [
+            16,
+            45
+          ],
+          "reverse": "Disable",
+          "graphs": "All"
+        },
+        "129": {
+          "anchors": [
+            45,
+            17
+          ],
+          "reverse": "Disable",
+          "graphs": "All"
+        },
+        "130": {
+          "anchors": [
+            44,
+            45
+          ],
+          "reverse": "Disable",
+          "graphs": "All"
+        },
+        "131": {
+          "anchors": [
+            30,
+            46
+          ],
+          "reverse": "Disable",
+          "graphs": "All"
+        },
+        "132": {
+          "anchors": [
+            46,
+            47
+          ],
+          "reverse": "Disable",
+          "graphs": "All"
+        },
+        "133": {
+          "anchors": [
+            47,
+            48
+          ],
+          "reverse": "Disable",
+          "graphs": "All"
+        },
+        "134": {
+          "anchors": [
+            48,
+            49
+          ],
+          "reverse": "Disable",
+          "graphs": "All"
+        },
+        "135": {
+          "anchors": [
+            49,
+            50
+          ],
+          "reverse": "Disable",
+          "graphs": "All"
+        },
+        "136": {
+          "anchors": [
+            50,
+            43
+          ],
+          "reverse": "Disable",
+          "graphs": "All"
+        },
+        "137": {
+          "anchors": [
+            42,
+            51
+          ],
+          "reverse": "Disable",
+          "graphs": "All"
+        },
+        "138": {
+          "anchors": [
+            51,
+            52
+          ],
+          "reverse": "Disable",
+          "graphs": "All"
+        },
+        "139": {
+          "anchors": [
+            52,
+            53
+          ],
+          "reverse": "Disable",
+          "graphs": "All"
+        },
+        "140": {
+          "anchors": [
+            53,
+            54
+          ],
+          "reverse": "Disable",
+          "graphs": "All"
+        },
+        "141": {
+          "anchors": [
+            54,
+            55
+          ],
+          "reverse": "Disable",
+          "graphs": "All"
+        },
+        "142": {
+          "anchors": [
+            55,
+            31
+          ],
+          "reverse": "Disable",
+          "graphs": "All"
+        },
+        "143": {
+          "anchors": [
+            32,
+            56
+          ],
+          "reverse": "Disable",
+          "graphs": "All"
+        },
+        "144": {
+          "anchors": [
+            56,
+            57
+          ],
+          "reverse": "Disable",
+          "graphs": "All"
+        },
+        "145": {
+          "anchors": [
+            57,
+            58
+          ],
+          "reverse": "Disable",
+          "graphs": "All"
+        },
+        "146": {
+          "anchors": [
+            58,
+            59
+          ],
+          "reverse": "Disable",
+          "graphs": "All"
+        },
+        "147": {
+          "anchors": [
+            59,
+            60
+          ],
+          "reverse": "Disable",
+          "graphs": "All"
+        },
+        "148": {
+          "anchors": [
+            60,
+            41
+          ],
+          "reverse": "Disable",
+          "graphs": "All"
+        },
+        "149": {
+          "anchors": [
+            32,
+            61
+          ],
+          "reverse": "Disable",
+          "graphs": "All"
+        },
+        "150": {
+          "anchors": [
+            61,
+            33
+          ],
+          "reverse": "Disable",
+          "graphs": "All"
+        },
+        "151": {
+          "anchors": [
+            40,
+            62
+          ],
+          "reverse": "Disable",
+          "graphs": "All"
+        },
+        "152": {
+          "anchors": [
+            62,
+            63
+          ],
+          "reverse": "Disable",
+          "graphs": "All"
+        },
+        "153": {
+          "anchors": [
+            63,
+            64
+          ],
+          "reverse": "Disable",
+          "graphs": "All"
+        },
+        "154": {
+          "anchors": [
+            64,
+            65
+          ],
+          "reverse": "Disable",
+          "graphs": "All"
+        },
+        "155": {
+          "anchors": [
+            65,
+            66
+          ],
+          "reverse": "Disable",
+          "graphs": "All"
+        },
+        "156": {
+          "anchors": [
+            66,
+            61
+          ],
+          "reverse": "Disable",
+          "graphs": "All"
+        },
+        "157": {
+          "anchors": [
+            27,
+            67
+          ],
+          "graphs": "All"
+        },
+        "159": {
+          "anchors": [
+            34,
+            68
+          ],
+          "graphs": "All"
+        },
+        "161": {
+          "anchors": [
+            36,
+            69
+          ],
+          "graphs": "All"
+        },
+        "163": {
+          "anchors": [
+            27,
+            46
+          ],
+          "reverse": "Disable",
+          "graphs": "All"
+        },
+        "164": {
+          "anchors": [
+            47,
+            26
+          ],
+          "reverse": "Disable",
+          "graphs": "All"
+        },
+        "165": {
+          "anchors": [
+            25,
+            48
+          ],
+          "reverse": "Disable",
+          "graphs": "All"
+        },
+        "166": {
+          "anchors": [
+            49,
+            24
+          ],
+          "reverse": "Disable",
+          "graphs": "All"
+        },
+        "167": {
+          "anchors": [
+            23,
+            50
+          ],
+          "reverse": "Disable",
+          "graphs": "All"
+        },
+        "168": {
+          "anchors": [
+            50,
+            51
+          ],
+          "reverse": "Disable",
+          "graphs": "All"
+        },
+        "169": {
+          "anchors": [
+            51,
+            60
+          ],
+          "reverse": "Disable",
+          "graphs": "All"
+        },
+        "170": {
+          "anchors": [
+            60,
+            62
+          ],
+          "reverse": "Disable",
+          "graphs": "All"
+        },
+        "171": {
+          "anchors": [
+            62,
+            38
+          ],
+          "reverse": "Disable",
+          "graphs": "All"
+        },
+        "172": {
+          "anchors": [
+            37,
+            63
+          ],
+          "reverse": "Disable",
+          "graphs": "All"
+        },
+        "173": {
+          "anchors": [
+            63,
+            59
+          ],
+          "reverse": "Disable",
+          "graphs": "All"
+        },
+        "174": {
+          "anchors": [
+            59,
+            52
+          ],
+          "reverse": "Disable",
+          "graphs": "All"
+        },
+        "175": {
+          "anchors": [
+            52,
+            49
+          ],
+          "reverse": "Disable",
+          "graphs": "All"
+        },
+        "176": {
+          "anchors": [
+            48,
+            53
+          ],
+          "reverse": "Disable",
+          "graphs": "All"
+        },
+        "177": {
+          "anchors": [
+            53,
+            58
+          ],
+          "reverse": "Disable",
+          "graphs": "All"
+        },
+        "178": {
+          "anchors": [
+            58,
+            64
+          ],
+          "reverse": "Disable",
+          "graphs": "All"
+        },
+        "179": {
+          "anchors": [
+            64,
+            36
+          ],
+          "reverse": "Disable",
+          "graphs": "All"
+        },
+        "180": {
+          "anchors": [
+            35,
+            65
+          ],
+          "reverse": "Disable",
+          "graphs": "All"
+        },
+        "181": {
+          "anchors": [
+            65,
+            57
+          ],
+          "reverse": "Disable",
+          "graphs": "All"
+        },
+        "182": {
+          "anchors": [
+            57,
+            54
+          ],
+          "reverse": "Disable",
+          "graphs": "All"
+        },
+        "183": {
+          "anchors": [
+            54,
+            47
+          ],
+          "reverse": "Disable",
+          "graphs": "All"
+        },
+        "184": {
+          "anchors": [
+            46,
+            55
+          ],
+          "reverse": "Disable",
+          "graphs": "All"
+        },
+        "185": {
+          "anchors": [
+            55,
+            56
+          ],
+          "reverse": "Disable",
+          "graphs": "All"
+        },
+        "186": {
+          "anchors": [
+            56,
+            66
+          ],
+          "reverse": "Disable",
+          "graphs": "All"
+        },
+        "187": {
+          "anchors": [
+            66,
+            34
+          ],
+          "reverse": "Disable",
+          "graphs": "All"
+        },
+        "188": {
+          "anchors": [
+            41,
+            70
+          ],
+          "reverse": "Disable",
+          "graphs": "All"
+        },
+        "189": {
+          "anchors": [
+            70,
+            71
+          ],
+          "reverse": "Disable",
+          "graphs": "All"
+        },
+        "190": {
+          "anchors": [
+            71,
+            72
+          ],
+          "reverse": "Disable",
+          "graphs": "All"
+        },
+        "191": {
+          "anchors": [
+            72,
+            73
+          ],
+          "reverse": "Disable",
+          "graphs": "All"
+        },
+        "192": {
+          "anchors": [
+            73,
+            74
+          ],
+          "reverse": "Disable",
+          "graphs": "All"
+        },
+        "193": {
+          "anchors": [
+            74,
+            75
+          ],
+          "reverse": "Disable",
+          "graphs": "All"
+        },
+        "194": {
+          "anchors": [
+            75,
+            76
+          ],
+          "graphs": "All"
+        },
+        "195": {
+          "anchors": [
+            76,
+            77
+          ],
+          "reverse": "Disable",
+          "graphs": "All"
+        },
+        "196": {
+          "anchors": [
+            77,
+            78
+          ],
+          "reverse": "Disable",
+          "graphs": "All"
+        },
+        "197": {
+          "anchors": [
+            78,
+            79
+          ],
+          "reverse": "Disable",
+          "graphs": "All"
+        },
+        "198": {
+          "anchors": [
+            79,
+            80
+          ],
+          "reverse": "Disable",
+          "graphs": "All"
+        },
+        "199": {
+          "anchors": [
+            80,
+            40
+          ],
+          "reverse": "Disable",
+          "graphs": "All"
+        },
+        "201": {
+          "anchors": [
+            72,
+            77
+          ],
+          "graphs": "All"
+        },
+        "202": {
+          "anchors": [
+            42,
+            81
+          ],
+          "graphs": "All"
+        },
+        "206": {
+          "anchors": [
+            39,
+            204
+          ],
+          "graphs": "All"
+        },
+        "208": {
+          "anchors": [
+            38,
+            205
+          ],
+          "graphs": "All"
+        }
+      },
+      "locations": {
+        "83": {
+          "anchor": 5,
+          "tags": [
+            "Charger",
+            "ParkingSpot",
+            "HoldingPoint"
+          ],
+          "name": "limo1_dock",
+          "graphs": "All"
+        },
+        "84": {
+          "anchor": 6,
+          "tags": [
+            "Charger",
+            "ParkingSpot",
+            "HoldingPoint"
+          ],
+          "name": "limo2_dock",
+          "graphs": "All"
+        },
+        "101": {
+          "anchor": 21,
+          "tags": [
+            "HoldingPoint"
+          ],
+          "name": "tv_room_1",
+          "graphs": "All"
+        },
+        "103": {
+          "anchor": 22,
+          "tags": [
+            "HoldingPoint"
+          ],
+          "name": "tv_room_2",
+          "graphs": "All"
+        },
+        "112": {
+          "anchor": 29,
+          "tags": [
+            "HoldingPoint"
+          ],
+          "name": "<Unnamed>",
+          "graphs": "All"
+        },
+        "113": {
+          "anchor": 27,
+          "tags": [],
+          "name": "61",
+          "graphs": "All"
+        },
+        "158": {
+          "anchor": 67,
+          "tags": [
+            "HoldingPoint"
+          ],
+          "name": "<Unnamed>",
+          "graphs": "All"
+        },
+        "160": {
+          "anchor": 68,
+          "tags": [
+            "HoldingPoint"
+          ],
+          "name": "<Unnamed>",
+          "graphs": "All"
+        },
+        "162": {
+          "anchor": 69,
+          "tags": [
+            "HoldingPoint"
+          ],
+          "name": "<Unnamed>",
+          "graphs": "All"
+        },
+        "200": {
+          "anchor": 72,
+          "tags": [],
+          "name": "<Unnamed>",
+          "graphs": "All"
+        },
+        "203": {
+          "anchor": 81,
+          "tags": [
+            "HoldingPoint"
+          ],
+          "name": "<Unnamed>",
+          "graphs": "All"
+        },
+        "207": {
+          "anchor": 204,
+          "tags": [
+            "HoldingPoint"
+          ],
+          "name": "<Unnamed>",
+          "graphs": "All"
+        },
+        "209": {
+          "anchor": 205,
+          "tags": [
+            "HoldingPoint"
+          ],
+          "name": "<Unnamed>",
+          "graphs": "All"
+        },
+        "210": {
+          "anchor": 31,
+          "tags": [],
+          "name": "73",
+          "graphs": "All"
+        },
+        "211": {
+          "anchor": 54,
+          "tags": [],
+          "name": "53",
+          "graphs": "All"
+        },
+        "212": {
+          "anchor": 57,
+          "tags": [],
+          "name": "54",
+          "graphs": "All"
+        },
+        "213": {
+          "anchor": 52,
+          "tags": [],
+          "name": "33",
+          "graphs": "All"
+        },
+        "214": {
+          "anchor": 64,
+          "tags": [],
+          "name": "45",
+          "graphs": "All"
+        }
+      }
+    }
+  },
+  "scenarios": {
+    "82": {
+      "name": "Default Scenario",
+      "parent_scenario": null
+    }
+  }
+}

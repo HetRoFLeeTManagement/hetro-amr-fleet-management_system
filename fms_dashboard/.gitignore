@@ -1,0 +1,10 @@
+node_modules/
+dist/
+*.log
+.DS_Store
+.vite/
+*.tsbuildinfo
+
+# Python bytecode (dashboard/server/fleet_bridge.py, fleet/ tools)
+__pycache__/
+*.pyc

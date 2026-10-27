@@ -1,0 +1,91 @@
+# fleet_vda5050_bridge — laptop side of the VDA 5050 link between Open-RMF and the robots.
+# Values below come from ~/ros2_fleet/src/*_fleet/config/*_fleet_config.yaml and
+# FLEET_KNOWLEDGE_BASE.md (2026-10-03); see ../../TOPICS_AND_DATA_MAPPING.md.
+
+mqtt:
+  host: "localhost"          # broker on this laptop (Mosquitto). Robots will use 192.168.0.140.
+  port: 1883
+  client_id: "fms_vda5050_talker"
+  keepalive_s: 5             # broker declares us dead after ~1.5x this
+  username: ""
+  password: ""
+
+vda5050:
+  interface_name: "uagv"
+  version: "2.0.0"
+  map_id: "L1"               # RMF map name; Nav2 frame 'map' on every robot (no transform)
+
+ros:
+  # Prefix for every robot-facing ROS name this bridge serves on the laptop:
+  #   ""     -> /limo2/navigate_to_pose ...   (final: RMF adapters use the bridge transparently)
+  #   "/vda" -> /vda/limo2/navigate_to_pose   (pilot: no clash while the real robot is still on Zenoh)
+  prefix: ""
+  heartbeat_topic: "/rmf_fleet_heartbeat"     # published by every RMF fleet adapter (std_msgs/Header)
+  robot_states_topic: "/vda5050/robot_states" # listener: JSON summary of every robot (connection, errors, ...) 1 Hz
+
+timeouts:
+  order_accept_s: 5.0        # robot must show our orderId in its state within this, else goal ABORTED
+  cancel_s: 5.0              # wait for cancelOrder to be confirmed
+  action_s: 15.0             # pick/drop must finish within this (limo2 payload_handler gives up at 20 s)
+  link_stale_s: 3.0          # no state/visualization for this long = robot treated as offline
+
+listener:                    # robot -> laptop (VDA 5050 state/visualization/connection -> local ROS)
+  strict_schema: true        # drop messages that violate the official VDA 5050 2.0.0 JSON schema
+  stamp: "receive"           # TF / amcl_pose stamp: "receive" (laptop clock, immune to clock skew) or "robot" (message timestamp)
+  amcl_pose_rate_hz: 2.0     # max rate of the mirrored amcl_pose (AMCL itself publishes ~1-2 Hz while moving)
+  missing_score_cov: 0.05    # cov[0] used when the robot sends no localizationScore (optional field) but positionInitialized=true
+  publish_odom: true         # /<r>/odom (twist only) for the dashboard's speed + online display
+
+robots:
+  # name: ROS namespace on the robot and in RMF. manufacturer/serial_number: VDA 5050 identity.
+  # fleet: RMF fleet name (heartbeat frame_id). max_speed: RMF 'limits.linear' [m/s] -> edge maxSpeed.
+  # allowed_deviation_xy/theta: Nav2 goal tolerances -> goal node allowedDeviationXY/Theta.
+  # base_frame: TF child frame the RMF adapter looks up (map -> base_frame).
+  # battery: topic + message type the RMF adapter subscribes; empty_v/full_v = its SoC range (V), used to turn a
+  #          VDA batteryCharge (%) back into volts when the robot sends no batteryVoltage (optional in VDA 5050).
+  #          types: limo_status (limo_msgs/LimoStatus.battery_voltage), uint16_mv (std_msgs/UInt16, mV),
+  #                 battery_state (sensor_msgs/BatteryState.voltage)
+  limo1:
+    manufacturer: "AgileX"
+    serial_number: "limo1"
+    fleet: "limo1_fleet"
+    base_frame: "limo1_base_link"
+    battery: {topic: "/limo1/status", type: "limo_status", empty_v: 9.9, full_v: 12.6}
+    max_speed: 0.25
+    allowed_deviation_xy: 0.15
+  limo2:
+    manufacturer: "AgileX"
+    serial_number: "limo2"
+    fleet: "limo2_fleet"
+    base_frame: "limo2_base_footprint"
+    battery: {topic: "/limo2_status", type: "limo_status", empty_v: 9.9, full_v: 12.6}
+    max_speed: 0.25
+    allowed_deviation_xy: 0.15
+    jack:                    # serves /limo2/jack_up (-> pick) and /limo2/jack_down (-> drop)
+      load_type: "pallet"
+      lhd: "jack"            # load handling device id (VDA 5050 pick/drop parameter)
+  hiwonder1:
+    manufacturer: "Hiwonder"
+    serial_number: "hiwonder1"
+    fleet: "hiwonder_fleet"
+    base_frame: "hiwonder1_base_footprint"
+    battery: {topic: "/hiwonder1/battery_status", type: "uint16_mv", empty_v: 6.9, full_v: 8.4}
+    max_speed: 0.25
+    allowed_deviation_xy: 0.25
+  hiwonder2:
+    manufacturer: "Hiwonder"
+    serial_number: "hiwonder2"
+    fleet: "hiwonder_fleet"
+    base_frame: "hiwonder2_base_footprint"
+    battery: {topic: "/hiwonder2/battery_status", type: "uint16_mv", empty_v: 6.9, full_v: 8.4}
+    max_speed: 0.25
+    allowed_deviation_xy: 0.25
+    allowed_deviation_theta: 3.1   # mecanum heading-lock: never rotates (yaw_goal_tolerance 3.1)
+  turtlebot1:
+    manufacturer: "ROBOTIS"
+    serial_number: "turtlebot1"
+    fleet: "turtlebot_fleet"
+    base_frame: "turtlebot1_base_footprint"
+    battery: {topic: "/turtlebot1/battery_state", type: "battery_state", empty_v: 11.0, full_v: 12.6}
+    max_speed: 0.22
+    allowed_deviation_xy: 0.25

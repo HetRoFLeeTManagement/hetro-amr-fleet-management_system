@@ -1,0 +1,28 @@
+# Copyright 2026 Mechatronics Academy
+#
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+#     http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+
+# Simulated rover in indoor mode: the RMF sites page reads the maps start_sim_rover.sh
+# --localization indoor saves in ~/rover_maps (its --maps-dir), instead of the rover's over ssh.
+#
+#   docker compose -f docker/docker-compose.yml -f docker/docker-compose.sim-maps.yml up -d
+#
+# Sites imported this way still point at the rover's broker unless ROVER_BROKER says otherwise;
+# the simulated rover's connector uses this stack's mosquitto.
+services:
+  site-manager:
+    environment:
+      MAPS_DIR: /rover_maps
+      ROVER_BROKER: mosquitto:1883
+    volumes:
+      - ${ROVER_MAPS_DIR:-~/rover_maps}:/rover_maps:ro

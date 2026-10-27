@@ -1,0 +1,23 @@
+# Workstation fleet-adapter container (ROS2 Humble + Open-RMF binaries).
+FROM ros:humble
+
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    ros-humble-rmf-fleet-adapter-python ros-humble-rmf-task-ros2 \
+    ros-humble-rmf-traffic-ros2 ros-humble-rmf-fleet-msgs \
+    ros-humble-rmw-cyclonedds-cpp ros-humble-nav2-msgs \
+    python3-colcon-common-extensions git \
+ && rm -rf /var/lib/apt/lists/*
+
+ENV RMW_IMPLEMENTATION=rmw_cyclonedds_cpp ROS_DOMAIN_ID=42
+
+# limo_msgs (LimoStatus) built from source inside the container
+WORKDIR /ws/src
+RUN git clone -b humble https://github.com/agilexrobotics/limo_ros2.git \
+ && mv limo_ros2/limo_msgs . && rm -rf limo_ros2
+COPY limo_fleet_adapter /ws/src/limo_fleet_adapter
+WORKDIR /ws
+RUN . /opt/ros/humble/setup.sh && colcon build --symlink-install
+
+COPY docker/entrypoint.sh /entrypoint.sh
+RUN chmod +x /entrypoint.sh
+ENTRYPOINT ["/entrypoint.sh"]

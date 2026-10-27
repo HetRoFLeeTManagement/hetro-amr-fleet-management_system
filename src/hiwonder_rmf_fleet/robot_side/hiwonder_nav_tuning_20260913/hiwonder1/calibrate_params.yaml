@@ -1,0 +1,9 @@
+/**:
+  ros__parameters:
+    linear_correction_factor: 1.0
+    angular_correction_factor: 0.70
+    # HIWONDER 1: vendor's original forward polarity. -1.0 reproduces the old
+    # hardcoded set_velocity(-linear_x, ...) exactly. hiwonder2 is wired the
+    # other way and uses +1.0. Explicit so both robots run identical code.
+    linear_x_direction: -1.0
+    cmd_vel_timeout: 0.5

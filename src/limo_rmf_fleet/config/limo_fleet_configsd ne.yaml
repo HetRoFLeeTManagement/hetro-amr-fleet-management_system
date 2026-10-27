@@ -1,0 +1,81 @@
+# limo_fleet_config.yaml — PHYSICAL AgileX Limo Pro fleet (EasyFullControl)
+# Corrections vs draft tagged [FIX-n] with source of truth.
+rmf_fleet:
+  name: "limo_fleet"
+
+  # Limo Nav2 capped at 0.25 m/s / 0.8 rad/s. Accel below Nav2 cap so the
+  # schedule stays pessimistic (robot never *late*).
+  limits:
+    linear: [0.25, 0.8]     # [m/s, m/s^2]
+    angular: [0.8, 1.4]     # [rad/s, rad/s^2]
+
+  # Chassis 322x220 mm -> half-diagonal 0.195 m. vicinity = 3x footprint:
+  # negotiation starts at 1.2 m separation, before Nav2 costmaps interact.
+  profile:
+    footprint: 0.20
+    vicinity: 0.60
+
+  reversible: false
+
+  battery_system:
+    voltage: 11.1           # 3S nominal (manual 2.1.1)
+    capacity: 10.0          # 10 Ah (manual)
+    charging_current: 2.0   # [FIX-1] OEM charger is 12.6 V 2 A (manual 2.1.2)
+  mechanical_system:
+    mass: 4.8               # [FIX-2] manual "Dead load 4.8 kg"
+    moment_of_inertia: 0.1
+    friction_coefficient: 0.22
+  ambient_system:
+    power: 20.0
+  tool_system:
+    power: 0.0
+
+  # BMS READ-THROUGH: adapter feeds real SoC from /limo_N/limo_status into
+  # every RobotState. RMF must NOT estimate drain.
+  account_for_battery_drain: false
+  recharge_threshold: 0.0
+  # [FIX-3] 1.0 caused the verified eternal-charging-wait (robot reports 100%,
+  # wait never completes). 0.9 releases at 90% and skips the OEM trickle tail
+  # (manual: 0.1 A for ~0.5 h at the end of charge).
+  recharge_soc: 0.9
+
+  publish_fleet_state: 10.0
+  robot_state_update_frequency: 10.0
+
+  # [FIX-4] EasyFullControl lane-merge tuning (merge-stall lesson: Nav2
+  # reported SUCCEEDED inside its tolerance while the RMF tracker saw the
+  # robot off the commanded path -> replan storm every ~90 ms). Waypoint
+  # snap 0.15 m matches the tightened Nav2 xy_goal_tolerance; lane merge
+  # 0.5 m (1.0 matched parallel lanes in the dock area).
+  # VERIFY key names against your build before first run:
+  #   grep -n "merge" src/rmf/rmf_ros2/rmf_fleet_adapter/src/rmf_fleet_adapter/agv/EasyFullControl.cpp
+  max_merge_waypoint_distance: 0.40
+  max_merge_lane_distance: 0.5
+
+  task_capabilities:
+    loop: true
+    delivery: true
+
+  responsive_wait: true     # waiting robots keep renegotiating (deadlock fix)
+  max_delay: 45.0           # 0.25 m/s robot accumulates honest delay
+
+  finishing_request: "charge"
+
+  robots:
+    limo1:
+      initial_map: "L1"
+      charger: "limo1_dock"
+      responsive_wait: true
+    limo2:
+      initial_map: "L1"
+      charger: "limo2_dock"
+      responsive_wait: true
+
+# reference_coordinates omitted: robots localize on the SAME map the nav
+# graph is drawn on (shared 'map' frame).
+
+fleet_manager:      # parser compatibility only; unused by this RobotAPI
+  ip: "127.0.0.1"
+  port: 7001
+  user: "admin"
+  password: "password"

@@ -1,0 +1,325 @@
+NS_PREFIX/amcl:
+  ros__parameters:
+    use_sim_time: False
+    alpha1: 0.15
+    alpha2: 0.15
+    alpha3: 0.15
+    alpha4: 0.15
+    alpha5: 0.1
+    base_frame_id: "FRAME_PREFIXbase_footprint"
+    beam_skip_distance: 0.5
+    beam_skip_error_threshold: 0.9
+    beam_skip_threshold: 0.3
+    do_beamskip: false
+    global_frame_id: "map"
+    lambda_short: 0.1
+    laser_likelihood_max_dist: 2.0
+    laser_max_range: 12.0
+    laser_min_range: 0.2
+    laser_model_type: "likelihood_field"
+    max_beams: 360
+    max_particles: 3000
+    min_particles: 500
+    odom_frame_id: "FRAME_PREFIXodom"
+    pf_err: 0.05
+    pf_z: 0.99
+    recovery_alpha_fast: 0.1
+    recovery_alpha_slow: 0.001
+    resample_interval: 1
+    # 2026-09-13: omnidirectional (mecanum) chassis -> OmniMotionModel; makes alpha5 live.
+    robot_model_type: "nav2_amcl::OmniMotionModel"
+    save_pose_rate: 0.5
+    sigma_hit: 0.2
+    tf_broadcast: true
+    transform_tolerance: 0.3
+    update_min_a: 0.05
+    update_min_d: 0.05
+    z_hit: 0.9
+    z_max: 0.05
+    z_rand: 0.1
+    z_short: 0.05
+    scan_topic: /NS_PREFIX/scan
+    set_initial_pose: True
+    # hiwonder1_dock from the RMF nav graph (2026-09-13).
+    # The RMF site drawing is origin-aligned to caarlab_hall_edited
+    # (trans [-13.2, 7.25], 20 px/m == origin [-13.2,-23.2] + 609*0.05), so RMF
+    # graph coordinates ARE map-frame coordinates - no transform needed.
+    #   limo1_dock (0,3)  limo2_dock (0,4)  hiwonder1_dock (0,5)  hiwonder2_dock (0,6)
+    # Was (0,0): the map ORIGIN, which is not where this robot parks.
+    # yaw 3.14159 matches the Limos: faces west, out of the dock line into the
+    # open floor (the corridor wall is ~0.4 m to the east).
+    # NOTE: this is still a PLACEHOLDER until the robot is physically placed and
+    # the scan match confirms it. Verify with scan_match_check.py before dispatch.
+    initial_pose:
+      x: 0.0
+      y: 5.0
+      z: 0.0
+      yaw: 3.14159
+
+NS_PREFIX/amcl_map_client:
+  ros__parameters:
+    use_sim_time: False
+
+NS_PREFIX/amcl_rclcpp_node:
+  ros__parameters:
+    use_sim_time: False
+
+NS_PREFIX/bt_navigator:
+  ros__parameters:
+    use_sim_time: False
+    global_frame: map
+    robot_base_frame: FRAME_PREFIXbase_footprint
+    odom_topic: /NS_PREFIX/odom
+    bt_loop_duration: 10
+    default_server_timeout: 20
+    #enable_groot_monitoring: True
+    #groot_zmq_publisher_port: 1666
+    #groot_zmq_server_port: 1667
+    # 'default_nav_through_poses_bt_xml' and 'default_nav_to_pose_bt_xml' are use defaults:
+    # nav2_bt_navigator/navigate_to_pose_w_replanning_and_recovery.xml
+    # nav2_bt_navigator/navigate_through_poses_w_replanning_and_recovery.xml
+    # They can be set here or via a RewrittenYaml remap from a parent launch file to Nav2.
+    plugin_lib_names:
+      - nav2_compute_path_to_pose_action_bt_node
+      - nav2_compute_path_through_poses_action_bt_node
+      - nav2_smooth_path_action_bt_node
+      - nav2_follow_path_action_bt_node
+      - nav2_spin_action_bt_node
+      - nav2_wait_action_bt_node
+      - nav2_assisted_teleop_action_bt_node
+      - nav2_back_up_action_bt_node
+      - nav2_drive_on_heading_bt_node
+      - nav2_clear_costmap_service_bt_node
+      - nav2_is_stuck_condition_bt_node
+      - nav2_goal_reached_condition_bt_node
+      - nav2_goal_updated_condition_bt_node
+      - nav2_globally_updated_goal_condition_bt_node
+      - nav2_is_path_valid_condition_bt_node
+      - nav2_initial_pose_received_condition_bt_node
+      - nav2_reinitialize_global_localization_service_bt_node
+      - nav2_rate_controller_bt_node
+      - nav2_distance_controller_bt_node
+      - nav2_speed_controller_bt_node
+      - nav2_truncate_path_action_bt_node
+      - nav2_truncate_path_local_action_bt_node
+      - nav2_goal_updater_node_bt_node
+      - nav2_recovery_node_bt_node
+      - nav2_pipeline_sequence_bt_node
+      - nav2_round_robin_node_bt_node
+      - nav2_transform_available_condition_bt_node
+      - nav2_time_expired_condition_bt_node
+      - nav2_path_expiring_timer_condition
+      - nav2_distance_traveled_condition_bt_node
+      - nav2_single_trigger_bt_node
+      - nav2_goal_updated_controller_bt_node
+      - nav2_is_battery_low_condition_bt_node
+      - nav2_navigate_through_poses_action_bt_node
+      - nav2_navigate_to_pose_action_bt_node
+      - nav2_remove_passed_goals_action_bt_node
+      - nav2_planner_selector_bt_node
+      - nav2_controller_selector_bt_node
+      - nav2_goal_checker_selector_bt_node
+      - nav2_controller_cancel_bt_node
+      - nav2_path_longer_on_approach_bt_node
+      - nav2_wait_cancel_bt_node
+      - nav2_spin_cancel_bt_node
+      - nav2_back_up_cancel_bt_node
+      - nav2_assisted_teleop_cancel_bt_node
+      - nav2_drive_on_heading_cancel_bt_node
+      - nav2_is_battery_charging_condition_bt_node
+
+NS_PREFIX/bt_navigator_navigate_through_poses_rclcpp_node:
+  ros__parameters:
+    use_sim_time: False
+
+NS_PREFIX/bt_navigator_navigate_to_pose_rclcpp_node:
+  ros__parameters:
+    use_sim_time: False
+
+NS_PREFIX/local_costmap:
+  local_costmap:
+    ros__parameters:
+      # 5.0 -> 10.0 (2026-09-13): must match controller_frequency, or every other
+      # control cycle steers on a 200 ms-stale obstacle map. Same fix the Limos got.
+      update_frequency: 10.0
+      publish_frequency: 2.0
+      global_frame: FRAME_PREFIXodom
+      robot_base_frame: FRAME_PREFIXbase_footprint
+      use_sim_time: False
+      rolling_window: true
+      width: 5
+      height: 5
+      resolution: 0.05
+      robot_radius: 0.16
+      plugins: ["obstacle_layer", "inflation_layer"]
+      inflation_layer:
+        plugin: "nav2_costmap_2d::InflationLayer"
+        cost_scaling_factor: 3.0
+        inflation_radius: 0.30
+      # Was a VoxelLayer. The LD19 is a single-plane 2D lidar, so the 3D voxel grid
+      # bought nothing and cost a volume update every cycle on the Pi.
+      obstacle_layer:
+        plugin: "nav2_costmap_2d::ObstacleLayer"
+        enabled: True
+        observation_sources: scan
+        scan:
+          topic: /NS_PREFIX/scan
+          max_obstacle_height: 2.0
+          clearing: True
+          marking: True
+          data_type: "LaserScan"
+          # raytrace must reach FURTHER than obstacle marking, or obstacles marked
+          # between the two ranges can never be cleared again. Was 2.0 vs 2.5.
+          raytrace_max_range: 8.0   # was 3.0; must exceed obstacle_max_range
+          raytrace_min_range: 0.0
+          obstacle_max_range: 6.0   # was 2.5; LD19 is good to 12 m - mark neighbours earlier
+          obstacle_min_range: 0.0
+      # (a static_layer block sat here but was absent from `plugins`, so it never
+      #  did anything -- removed rather than left looking active)
+      always_send_full_costmap: True
+  local_costmap_rclcpp_node:
+    ros__parameters:
+      use_sim_time: False
+
+  local_costmap_client:
+    ros__parameters:
+      use_sim_time: False
+
+NS_PREFIX/global_costmap:
+  global_costmap:
+    ros__parameters:
+      update_frequency: 1.0
+      publish_frequency: 1.0
+      global_frame: map
+      robot_base_frame: FRAME_PREFIXbase_footprint
+      use_sim_time: False
+      robot_radius: 0.16
+      resolution: 0.05
+      track_unknown_space: true
+      plugins: ["static_layer", "obstacle_layer", "inflation_layer"]
+      obstacle_layer:
+        plugin: "nav2_costmap_2d::ObstacleLayer"
+        enabled: True
+        observation_sources: scan
+        scan:
+          topic: /NS_PREFIX/scan
+          max_obstacle_height: 2.0
+          clearing: True
+          marking: True
+          data_type: "LaserScan"
+          raytrace_max_range: 8.0   # was 3.0; must exceed obstacle_max_range
+          raytrace_min_range: 0.0
+          obstacle_max_range: 6.0   # was 2.5; LD19 is good to 12 m - mark neighbours earlier
+          obstacle_min_range: 0.0
+      static_layer:
+        plugin: "nav2_costmap_2d::StaticLayer"
+        map_subscribe_transient_local: True
+      inflation_layer:
+        plugin: "nav2_costmap_2d::InflationLayer"
+        cost_scaling_factor: 3.0
+        inflation_radius: 0.30
+      always_send_full_costmap: False
+  global_costmap_client:
+    ros__parameters:
+      use_sim_time: False
+  global_costmap_rclcpp_node:
+    ros__parameters:
+      use_sim_time: False 
+      
+NS_PREFIX/map_server:
+  ros__parameters:
+    use_sim_time: False
+    #topic_name: map
+    frame_id: map
+    yaml_filename: ""
+
+NS_PREFIX/map_saver:
+  ros__parameters:
+    use_sim_time: False
+    save_map_timeout: 5.0
+    free_thresh_default: 0.25
+    occupied_thresh_default: 0.65
+    map_subscribe_transient_local: True
+
+NS_PREFIX/planner_server:
+  ros__parameters:
+    expected_planner_frequency: 10.0   # was 1.0 (Limo: 10.0)
+    use_sim_time: False
+    planner_plugins: ["GridBased"]
+    GridBased:
+      plugin: "nav2_navfn_planner/NavfnPlanner"
+      tolerance: 0.5
+      use_astar: true
+      allow_unknown: true
+
+NS_PREFIX/planner_server_rclcpp_node:
+  ros__parameters:
+    use_sim_time: False
+
+NS_PREFIX/smoother_server:
+  ros__parameters:
+    use_sim_time: False
+    smoother_plugins: ["simple_smoother"]
+    simple_smoother:
+      plugin: "nav2_smoother::SimpleSmoother"
+      tolerance: 1.0e-10
+      max_its: 2000
+      do_refinement: True
+
+NS_PREFIX/behavior_server:
+  ros__parameters:
+    costmap_topic: local_costmap/costmap_raw
+    footprint_topic: local_costmap/published_footprint
+    cycle_frequency: 10.0
+    behavior_plugins: ["spin", "backup", "drive_on_heading", "assisted_teleop", "wait"]
+    spin:
+      plugin: "nav2_behaviors/Spin"
+    backup:
+      plugin: "nav2_behaviors/BackUp"
+    drive_on_heading:
+      plugin: "nav2_behaviors/DriveOnHeading"
+    wait:
+      plugin: "nav2_behaviors/Wait"
+    assisted_teleop:
+      plugin: "nav2_behaviors/AssistedTeleop"
+    global_frame: FRAME_PREFIXodom
+    robot_base_frame: FRAME_PREFIXbase_footprint
+    transform_tolerance: 0.1
+    use_sim_time: false
+    simulate_ahead_time: 2.0
+      #max_rotational_vel: 0.698
+    
+    max_rotational_vel: 0.8      # was 1.0 (Limo 0.8)
+    min_rotational_vel: 0.4
+    rotational_acc_lim: 0.8      # was 3.2 - recovery spins were violent (Limo 0.8)
+
+NS_PREFIX/waypoint_follower:
+  ros__parameters:
+    loop_rate: 20
+    stop_on_failure: false
+    waypoint_task_executor_plugin: "wait_at_waypoint"   
+    wait_at_waypoint:
+      plugin: "nav2_waypoint_follower::WaitAtWaypoint"
+      enabled: True
+      waypoint_pause_duration: 200
+
+NS_PREFIX/velocity_smoother:
+  ros__parameters:
+    use_sim_time: False
+    smoothing_frequency: 20.0
+    scale_velocities: False
+    feedback: "OPEN_LOOP"
+    # 2026-09-13: match the MPPI limits EXACTLY (vx_max 0.30, vx_min -0.15,
+    # wz_max 0.8) so the smoother can never command beyond what was planned.
+    max_velocity: [0.30, 0.0, 0.8]
+    min_velocity: [-0.15, 0.0, -0.8]
+    # [2.5, 0, 3.2] were the Nav2 defaults - the values the Limo tuning
+    # identified as causing wheel slip. On THIS robot slip is worse than on the
+    # Limo: odometry is open-loop command integration with no encoders, so a
+    # slipping wheel is completely invisible to the EKF and AMCL.
+    max_accel: [0.5, 0.0, 0.5]
+    max_decel: [-0.5, 0.0, -0.5]
+    odom_topic: /NS_PREFIX/odom
+    odom_duration: 0.1
+    deadband_velocity: [0.0, 0.0, 0.0]
+    velocity_timeout: 1.0

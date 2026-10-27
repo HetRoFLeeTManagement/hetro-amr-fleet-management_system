@@ -1,0 +1,13 @@
+/**:
+  ros__parameters:
+    linear_correction_factor: 1.0
+    angular_correction_factor: 0.70
+    # HIWONDER 2 (2026-09-13): this chassis' motors are wired opposite to
+    # hiwonder1's. The vendor code hardcoded set_velocity(-linear_x, ...),
+    # which drove this robot BACKWARDS on a forward command - and because
+    # odometry is open-loop integration of the COMMAND (no encoders), /odom_raw
+    # reported forward while the robot went backward, feeding the EKF and AMCL
+    # reversed odometry. +1.0 makes motor direction agree with odometry.
+    # hiwonder1 must keep -1.0.
+    linear_x_direction: 1.0
+    cmd_vel_timeout: 0.5

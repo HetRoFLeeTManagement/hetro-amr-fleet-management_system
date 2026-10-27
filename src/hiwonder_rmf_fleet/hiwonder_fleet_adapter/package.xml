@@ -1,0 +1,13 @@
+<?xml version="1.0"?>
+<package format="3">
+  <name>hiwonder_fleet_adapter</name>
+  <version>1.0.0</version>
+  <description>EasyFullControl RMF fleet adapter for AgileX Limo Pro</description>
+  <maintainer email="rohith@todo.todo">rohith</maintainer>
+  <license>Apache-2.0</license>
+  <depend>rclpy</depend>
+  <depend>nav2_msgs</depend>
+  <depend>geometry_msgs</depend>
+  <depend>std_msgs</depend>
+  <export><build_type>ament_python</build_type></export>
+</package>

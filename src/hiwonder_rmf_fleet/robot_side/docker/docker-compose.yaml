@@ -1,0 +1,20 @@
+# Run on the robot:  NS=limo_1 LIDAR=tg30 docker compose up -d --build
+services:
+  limo_rmf:
+    build: {context: .., dockerfile: docker/Dockerfile}
+    container_name: limo_rmf
+    network_mode: host
+    privileged: true            # serial ports /dev/ttyTHS1 + /dev/ydlidar
+    environment:
+      - ROS_DOMAIN_ID=42
+      - RMW_IMPLEMENTATION=rmw_cyclonedds_cpp
+    devices:
+      - /dev/ttyTHS1:/dev/ttyTHS1
+      - /dev/ydlidar:/dev/ydlidar
+    command: >
+      ros2 launch /opt/limo_rmf/limo_rmf_bringup_launch.py
+      namespace:=${NS:-limo_1}
+      lidar_model:=${LIDAR:-tg30}
+      map:=/opt/limo_rmf/maps/warehouse_tg30.yaml
+      params_file:=/opt/limo_rmf/nav2_params.yaml
+    restart: unless-stopped

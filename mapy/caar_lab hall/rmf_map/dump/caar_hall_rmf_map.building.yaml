@@ -1,0 +1,904 @@
+levels:
+  L1:
+    doors: []
+    elevation: 0.0
+    floorplans:
+    - {filename: caarlab_hall_edited.pgm, scale: 0.05, x_offset: -13.2, y_offset: 7.25,
+      yaw: 0.0}
+    floors: []
+    lanes:
+    - - 1
+      - 5
+      - bidirectional: [4, true]
+        graph_idx: [2, 0]
+        orientation: [1, '']
+        speed_limit: [3, 0.0]
+    - - 5
+      - 6
+      - bidirectional: [4, false]
+        graph_idx: [2, 0]
+        orientation: [1, '']
+        speed_limit: [3, 0.0]
+    - - 2
+      - 7
+      - bidirectional: [4, true]
+        graph_idx: [2, 0]
+        orientation: [1, '']
+        speed_limit: [3, 0.0]
+    - - 7
+      - 5
+      - bidirectional: [4, false]
+        graph_idx: [2, 0]
+        orientation: [1, '']
+        speed_limit: [3, 0.0]
+    - - 3
+      - 8
+      - bidirectional: [4, true]
+        graph_idx: [2, 0]
+        orientation: [1, '']
+        speed_limit: [3, 0.0]
+    - - 8
+      - 7
+      - bidirectional: [4, false]
+        graph_idx: [2, 0]
+        orientation: [1, '']
+        speed_limit: [3, 0.0]
+    - - 4
+      - 9
+      - bidirectional: [4, false]
+        graph_idx: [2, 0]
+        orientation: [1, '']
+        speed_limit: [3, 0.0]
+    - - 9
+      - 8
+      - bidirectional: [4, false]
+        graph_idx: [2, 0]
+        orientation: [1, '']
+        speed_limit: [3, 0.0]
+    - - 10
+      - 11
+      - bidirectional: [4, false]
+        graph_idx: [2, 0]
+        orientation: [1, '']
+        speed_limit: [3, 0.0]
+    - - 11
+      - 5
+      - bidirectional: [4, false]
+        graph_idx: [2, 0]
+        orientation: [1, '']
+        speed_limit: [3, 0.0]
+    - - 5
+      - 11
+      - bidirectional: [4, true]
+        graph_idx: [2, 0]
+        orientation: [1, '']
+        speed_limit: [3, 0.0]
+    - - 11
+      - 12
+      - bidirectional: [4, false]
+        graph_idx: [2, 0]
+        orientation: [1, '']
+        speed_limit: [3, 0.0]
+    - - 12
+      - 7
+      - bidirectional: [4, false]
+        graph_idx: [2, 0]
+        orientation: [1, '']
+        speed_limit: [3, 0.0]
+    - - 7
+      - 12
+      - bidirectional: [4, true]
+        graph_idx: [2, 0]
+        orientation: [1, '']
+        speed_limit: [3, 0.0]
+    - - 12
+      - 13
+      - bidirectional: [4, false]
+        graph_idx: [2, 0]
+        orientation: [1, '']
+        speed_limit: [3, 0.0]
+    - - 13
+      - 8
+      - bidirectional: [4, false]
+        graph_idx: [2, 0]
+        orientation: [1, '']
+        speed_limit: [3, 0.0]
+    - - 13
+      - 14
+      - bidirectional: [4, false]
+        graph_idx: [2, 0]
+        orientation: [1, '']
+        speed_limit: [3, 0.0]
+    - - 14
+      - 9
+      - bidirectional: [4, false]
+        graph_idx: [2, 0]
+        orientation: [1, '']
+        speed_limit: [3, 0.0]
+    - - 6
+      - 15
+      - bidirectional: [4, false]
+        graph_idx: [2, 0]
+        orientation: [1, '']
+        speed_limit: [3, 0.0]
+    - - 15
+      - 16
+      - bidirectional: [4, false]
+        graph_idx: [2, 0]
+        orientation: [1, '']
+        speed_limit: [3, 0.0]
+    - - 16
+      - 17
+      - bidirectional: [4, false]
+        graph_idx: [2, 0]
+        orientation: [1, '']
+        speed_limit: [3, 0.0]
+    - - 17
+      - 18
+      - bidirectional: [4, false]
+        graph_idx: [2, 0]
+        orientation: [1, '']
+        speed_limit: [3, 0.0]
+    - - 18
+      - 19
+      - bidirectional: [4, false]
+        graph_idx: [2, 0]
+        orientation: [1, '']
+        speed_limit: [3, 0.0]
+    - - 19
+      - 20
+      - bidirectional: [4, false]
+        graph_idx: [2, 0]
+        orientation: [1, '']
+        speed_limit: [3, 0.0]
+    - - 20
+      - 21
+      - bidirectional: [4, false]
+        graph_idx: [2, 0]
+        orientation: [1, '']
+        speed_limit: [3, 0.0]
+    - - 21
+      - 22
+      - bidirectional: [4, false]
+        graph_idx: [2, 0]
+        orientation: [1, '']
+        speed_limit: [3, 0.0]
+    - - 22
+      - 23
+      - bidirectional: [4, false]
+        graph_idx: [2, 0]
+        orientation: [1, '']
+        speed_limit: [3, 0.0]
+    - - 23
+      - 24
+      - bidirectional: [4, false]
+        graph_idx: [2, 0]
+        orientation: [1, '']
+        speed_limit: [3, 0.0]
+    - - 24
+      - 25
+      - bidirectional: [4, false]
+        graph_idx: [2, 0]
+        orientation: [1, '']
+        speed_limit: [3, 0.0]
+    - - 25
+      - 26
+      - bidirectional: [4, false]
+        graph_idx: [2, 0]
+        orientation: [1, '']
+        speed_limit: [3, 0.0]
+    - - 27
+      - 28
+      - bidirectional: [4, false]
+        graph_idx: [2, 0]
+        orientation: [1, '']
+        speed_limit: [3, 0.0]
+    - - 28
+      - 29
+      - bidirectional: [4, false]
+        graph_idx: [2, 0]
+        orientation: [1, '']
+        speed_limit: [3, 0.0]
+    - - 30
+      - 31
+      - bidirectional: [4, false]
+        graph_idx: [2, 0]
+        orientation: [1, '']
+        speed_limit: [3, 0.0]
+    - - 31
+      - 32
+      - bidirectional: [4, false]
+        graph_idx: [2, 0]
+        orientation: [1, '']
+        speed_limit: [3, 0.0]
+    - - 32
+      - 33
+      - bidirectional: [4, false]
+        graph_idx: [2, 0]
+        orientation: [1, '']
+        speed_limit: [3, 0.0]
+    - - 33
+      - 34
+      - bidirectional: [4, false]
+        graph_idx: [2, 0]
+        orientation: [1, '']
+        speed_limit: [3, 0.0]
+    - - 34
+      - 35
+      - bidirectional: [4, false]
+        graph_idx: [2, 0]
+        orientation: [1, '']
+        speed_limit: [3, 0.0]
+    - - 35
+      - 36
+      - bidirectional: [4, false]
+        graph_idx: [2, 0]
+        orientation: [1, '']
+        speed_limit: [3, 0.0]
+    - - 36
+      - 37
+      - bidirectional: [4, false]
+        graph_idx: [2, 0]
+        orientation: [1, '']
+        speed_limit: [3, 0.0]
+    - - 38
+      - 39
+      - bidirectional: [4, false]
+        graph_idx: [2, 0]
+        orientation: [1, '']
+        speed_limit: [3, 0.0]
+    - - 39
+      - 40
+      - bidirectional: [4, false]
+        graph_idx: [2, 0]
+        orientation: [1, '']
+        speed_limit: [3, 0.0]
+    - - 40
+      - 10
+      - bidirectional: [4, false]
+        graph_idx: [2, 0]
+        orientation: [1, '']
+        speed_limit: [3, 0.0]
+    - - 20
+      - 41
+      - bidirectional: [4, false]
+        graph_idx: [2, 0]
+        orientation: [1, '']
+        speed_limit: [3, 0.0]
+    - - 41
+      - 42
+      - bidirectional: [4, false]
+        graph_idx: [2, 0]
+        orientation: [1, '']
+        speed_limit: [3, 0.0]
+    - - 42
+      - 43
+      - bidirectional: [4, false]
+        graph_idx: [2, 0]
+        orientation: [1, '']
+        speed_limit: [3, 0.0]
+    - - 43
+      - 44
+      - bidirectional: [4, false]
+        graph_idx: [2, 0]
+        orientation: [1, '']
+        speed_limit: [3, 0.0]
+    - - 44
+      - 40
+      - bidirectional: [4, false]
+        graph_idx: [2, 0]
+        orientation: [1, '']
+        speed_limit: [3, 0.0]
+    - - 39
+      - 45
+      - bidirectional: [4, false]
+        graph_idx: [2, 0]
+        orientation: [1, '']
+        speed_limit: [3, 0.0]
+    - - 45
+      - 46
+      - bidirectional: [4, false]
+        graph_idx: [2, 0]
+        orientation: [1, '']
+        speed_limit: [3, 0.0]
+    - - 46
+      - 47
+      - bidirectional: [4, false]
+        graph_idx: [2, 0]
+        orientation: [1, '']
+        speed_limit: [3, 0.0]
+    - - 47
+      - 48
+      - bidirectional: [4, false]
+        graph_idx: [2, 0]
+        orientation: [1, '']
+        speed_limit: [3, 0.0]
+    - - 48
+      - 21
+      - bidirectional: [4, false]
+        graph_idx: [2, 0]
+        orientation: [1, '']
+        speed_limit: [3, 0.0]
+    - - 22
+      - 49
+      - bidirectional: [4, false]
+        graph_idx: [2, 0]
+        orientation: [1, '']
+        speed_limit: [3, 0.0]
+    - - 49
+      - 50
+      - bidirectional: [4, false]
+        graph_idx: [2, 0]
+        orientation: [1, '']
+        speed_limit: [3, 0.0]
+    - - 50
+      - 51
+      - bidirectional: [4, false]
+        graph_idx: [2, 0]
+        orientation: [1, '']
+        speed_limit: [3, 0.0]
+    - - 51
+      - 52
+      - bidirectional: [4, false]
+        graph_idx: [2, 0]
+        orientation: [1, '']
+        speed_limit: [3, 0.0]
+    - - 52
+      - 38
+      - bidirectional: [4, false]
+        graph_idx: [2, 0]
+        orientation: [1, '']
+        speed_limit: [3, 0.0]
+    - - 30
+      - 55
+      - bidirectional: [4, false]
+        graph_idx: [2, 0]
+        orientation: [1, '']
+        speed_limit: [3, 0.0]
+    - - 55
+      - 56
+      - bidirectional: [4, false]
+        graph_idx: [2, 0]
+        orientation: [1, '']
+        speed_limit: [3, 0.0]
+    - - 56
+      - 54
+      - bidirectional: [4, false]
+        graph_idx: [2, 0]
+        orientation: [1, '']
+        speed_limit: [3, 0.0]
+    - - 53
+      - 23
+      - bidirectional: [4, false]
+        graph_idx: [2, 0]
+        orientation: [1, '']
+        speed_limit: [3, 0.0]
+    - - 25
+      - 57
+      - bidirectional: [4, true]
+        graph_idx: [2, 0]
+        orientation: [1, '']
+        speed_limit: [3, 0.0]
+    - - 57
+      - 58
+      - bidirectional: [4, true]
+        graph_idx: [2, 0]
+        orientation: [1, '']
+        speed_limit: [3, 0.0]
+    - - 21
+      - 59
+      - bidirectional: [4, true]
+        graph_idx: [2, 0]
+        orientation: [1, '']
+        speed_limit: [3, 0.0]
+    - - 26
+      - 53
+      - bidirectional: [4, false]
+        graph_idx: [2, 0]
+        orientation: [1, '']
+        speed_limit: [3, 0.0]
+    - - 53
+      - 49
+      - bidirectional: [4, false]
+        graph_idx: [2, 0]
+        orientation: [1, '']
+        speed_limit: [3, 0.0]
+    - - 49
+      - 48
+      - bidirectional: [4, false]
+        graph_idx: [2, 0]
+        orientation: [1, '']
+        speed_limit: [3, 0.0]
+    - - 48
+      - 41
+      - bidirectional: [4, false]
+        graph_idx: [2, 0]
+        orientation: [1, '']
+        speed_limit: [3, 0.0]
+    - - 41
+      - 18
+      - bidirectional: [4, false]
+        graph_idx: [2, 0]
+        orientation: [1, '']
+        speed_limit: [3, 0.0]
+    - - 17
+      - 42
+      - bidirectional: [4, false]
+        graph_idx: [2, 0]
+        orientation: [1, '']
+        speed_limit: [3, 0.0]
+    - - 42
+      - 47
+      - bidirectional: [4, false]
+        graph_idx: [2, 0]
+        orientation: [1, '']
+        speed_limit: [3, 0.0]
+    - - 47
+      - 50
+      - bidirectional: [4, false]
+        graph_idx: [2, 0]
+        orientation: [1, '']
+        speed_limit: [3, 0.0]
+    - - 50
+      - 54
+      - bidirectional: [4, false]
+        graph_idx: [2, 0]
+        orientation: [1, '']
+        speed_limit: [3, 0.0]
+    - - 54
+      - 27
+      - bidirectional: [4, false]
+        graph_idx: [2, 0]
+        orientation: [1, '']
+        speed_limit: [3, 0.0]
+    - - 28
+      - 56
+      - bidirectional: [4, false]
+        graph_idx: [2, 0]
+        orientation: [1, '']
+        speed_limit: [3, 0.0]
+    - - 56
+      - 51
+      - bidirectional: [4, false]
+        graph_idx: [2, 0]
+        orientation: [1, '']
+        speed_limit: [3, 0.0]
+    - - 51
+      - 46
+      - bidirectional: [4, false]
+        graph_idx: [2, 0]
+        orientation: [1, '']
+        speed_limit: [3, 0.0]
+    - - 46
+      - 43
+      - bidirectional: [4, false]
+        graph_idx: [2, 0]
+        orientation: [1, '']
+        speed_limit: [3, 0.0]
+    - - 43
+      - 16
+      - bidirectional: [4, false]
+        graph_idx: [2, 0]
+        orientation: [1, '']
+        speed_limit: [3, 0.0]
+    - - 15
+      - 44
+      - bidirectional: [4, false]
+        graph_idx: [2, 0]
+        orientation: [1, '']
+        speed_limit: [3, 0.0]
+    - - 44
+      - 45
+      - bidirectional: [4, false]
+        graph_idx: [2, 0]
+        orientation: [1, '']
+        speed_limit: [3, 0.0]
+    - - 45
+      - 52
+      - bidirectional: [4, false]
+        graph_idx: [2, 0]
+        orientation: [1, '']
+        speed_limit: [3, 0.0]
+    - - 52
+      - 55
+      - bidirectional: [4, false]
+        graph_idx: [2, 0]
+        orientation: [1, '']
+        speed_limit: [3, 0.0]
+    - - 55
+      - 29
+      - bidirectional: [4, false]
+        graph_idx: [2, 0]
+        orientation: [1, '']
+        speed_limit: [3, 0.0]
+    - - 26
+      - 27
+      - bidirectional: [4, false]
+        graph_idx: [2, 0]
+        orientation: [1, '']
+        speed_limit: [3, 0.0]
+    - - 29
+      - 30
+      - bidirectional: [4, false]
+        graph_idx: [2, 0]
+        orientation: [1, '']
+        speed_limit: [3, 0.0]
+    - - 16
+      - 60
+      - bidirectional: [4, true]
+        graph_idx: [2, 0]
+        orientation: [1, '']
+        speed_limit: [3, 0.0]
+    - - 17
+      - 61
+      - bidirectional: [4, true]
+        graph_idx: [2, 0]
+        orientation: [1, '']
+        speed_limit: [3, 0.0]
+    - - 10
+      - 6
+      - bidirectional: [4, false]
+        graph_idx: [2, 0]
+        orientation: [1, '']
+        speed_limit: [3, 0.0]
+    - - 54
+      - 53
+      - bidirectional: [4, false]
+        graph_idx: [2, 0]
+        orientation: [1, '']
+        speed_limit: [3, 0.0]
+    - - 30
+      - 62
+      - bidirectional: [4, false]
+        graph_idx: [2, 0]
+        orientation: [1, '']
+        speed_limit: [3, 0.0]
+    - - 62
+      - 38
+      - bidirectional: [4, false]
+        graph_idx: [2, 0]
+        orientation: [1, '']
+        speed_limit: [3, 0.0]
+    - - 37
+      - 62
+      - bidirectional: [4, false]
+        graph_idx: [2, 0]
+        orientation: [1, '']
+        speed_limit: [3, 0.0]
+    measurements:
+    - - 63
+      - 64
+      - distance: [3, 5.0]
+    models: []
+    vertices:
+    - - 0.0
+      - -0.0
+      - 0.0
+      - 'ORIGIN 0 0 '
+      - is_holding_point: [4, true]
+    - - 0.0
+      - -60.0
+      - 0.0
+      - limo1_dock
+      - is_charger: [4, true]
+        is_holding_point: [4, true]
+        is_parking_spot: [4, true]
+    - - 0.0
+      - -80.0
+      - 0.0
+      - limo2_dock
+      - is_charger: [4, true]
+        is_holding_point: [4, true]
+        is_parking_spot: [4, true]
+    - - 0.0
+      - -100.0
+      - 0.0
+      - hiwonder_dock
+      - is_holding_point: [4, true]
+    - - 0.0
+      - -120.0
+      - 0.0
+      - hiwonder2_dock
+      - is_holding_point: [4, true]
+    - - -10.478662
+      - -59.20383
+      - 0.0
+      - ''
+      - {}
+    - - -5.565874600000001
+      - -32.171982
+      - 0.0
+      - ''
+      - {}
+    - - -10.144972800000001
+      - -80.2579
+      - 0.0
+      - ''
+      - {}
+    - - -10.8498692
+      - -99.674836
+      - 0.0
+      - ''
+      - {}
+    - - -10.943873
+      - -120.532008
+      - 0.0
+      - ''
+      - {}
+    - - -21.053023999999997
+      - -31.640312
+      - 0.0
+      - ''
+      - {}
+    - - -21.69657
+      - -59.707346
+      - 0.0
+      - ''
+      - {}
+    - - -21.641862
+      - -80.358228
+      - 0.0
+      - ''
+      - {}
+    - - -21.923664000000002
+      - -99.37582
+      - 0.0
+      - ''
+      - {}
+    - - -22.220104
+      - -120.22985399999999
+      - 0.0
+      - ''
+      - {}
+    - - -10.480086
+      - -10.8403372
+      - 0.0
+      - ''
+      - {}
+    - - -11.443806
+      - 19.699990800000002
+      - 0.0
+      - ''
+      - {}
+    - - -11.851802
+      - 50.86113400000001
+      - 0.0
+      - ''
+      - {}
+    - - -11.495905
+      - 88.65798
+      - 0.0
+      - '12'
+      - is_holding_point: [4, true]
+    - - -10.8472108
+      - 132.09193199999999
+      - 0.0
+      - ''
+      - {}
+    - - -34.069734
+      - 132.7458
+      - 0.0
+      - '21'
+      - is_holding_point: [4, true]
+    - - -57.288328
+      - 133.068314
+      - 0.0
+      - ''
+      - {}
+    - - -81.507406
+      - 132.342748
+      - 0.0
+      - ''
+      - {}
+    - - -103.334208
+      - 132.229634
+      - 0.0
+      - ''
+      - {}
+    - - -123.150768
+      - 133.06459999999998
+      - 0.0
+      - ''
+      - {}
+    - - -124.20096
+      - 114.81704
+      - 0.0
+      - ''
+      - {}
+    - - -122.649766
+      - 90.79499999999999
+      - 0.0
+      - '62'
+      - is_holding_point: [4, true]
+    - - -123.76558
+      - 51.78587399999999
+      - 0.0
+      - ''
+      - {}
+    - - -123.94806000000001
+      - 23.0986
+      - 0.0
+      - ''
+      - {}
+    - - -122.99728
+      - -10.469446
+      - 0.0
+      - '65'
+      - is_holding_point: [4, true]
+    - - -98.68220000000001
+      - -29.774099999999997
+      - 0.0
+      - ''
+      - {}
+    - - -98.00822
+      - -52.5712
+      - 0.0
+      - ''
+      - {}
+    - - -100.67970000000001
+      - -64.475108
+      - 0.0
+      - ''
+      - {}
+    - - -111.728334
+      - -67.369976
+      - 0.0
+      - ''
+      - {}
+    - - -109.817714
+      - -87.11616
+      - 0.0
+      - HELLO_PATIL_UNCLE
+      - is_holding_point: [4, true]
+    - - -90.62304400000001
+      - -90.55369400000001
+      - 0.0
+      - ''
+      - {}
+    - - -89.507408
+      - -68.818
+      - 0.0
+      - ''
+      - {}
+    - - -87.89092
+      - -49.90828
+      - 0.0
+      - ''
+      - {}
+    - - -78.78684
+      - -29.971491999999998
+      - 0.0
+      - ''
+      - {}
+    - - -56.263222
+      - -29.719614
+      - 0.0
+      - ''
+      - {}
+    - - -33.326626
+      - -30.219863999999998
+      - 0.0
+      - ''
+      - {}
+    - - -34.894858
+      - 90.258464
+      - 0.0
+      - '22'
+      - is_holding_point: [4, true]
+    - - -34.462351999999996
+      - 50.466623999999996
+      - 0.0
+      - ''
+      - {}
+    - - -35.053467999999995
+      - 20.685194
+      - 0.0
+      - '24'
+      - is_holding_point: [4, true]
+    - - -33.869002
+      - -11.186043999999999
+      - 0.0
+      - ''
+      - {}
+    - - -56.223636
+      - -10.44123
+      - 0.0
+      - ''
+      - {}
+    - - -56.882999999999996
+      - 21.226278
+      - 0.0
+      - ''
+      - {}
+    - - -56.944656
+      - 50.35888
+      - 0.0
+      - '33'
+      - is_holding_point: [4, true]
+    - - -57.25874400000001
+      - 90.42944
+      - 0.0
+      - ''
+      - {}
+    - - -80.03873999999999
+      - 90.07133400000001
+      - 0.0
+      - '42'
+      - is_holding_point: [4, true]
+    - - -79.703708
+      - 50.6157
+      - 0.0
+      - ''
+      - {}
+    - - -80.67133
+      - 21.800232
+      - 0.0
+      - '44'
+      - is_holding_point: [4, true]
+    - - -79.237648
+      - -10.761251999999999
+      - 0.0
+      - '45'
+      - is_holding_point: [4, true]
+    - - -102.99084
+      - 89.87508
+      - 0.0
+      - ''
+      - {}
+    - - -100.68039999999999
+      - 51.334896
+      - 0.0
+      - '53'
+      - is_holding_point: [4, true]
+    - - -98.67216
+      - -10.740450599999999
+      - 0.0
+      - ''
+      - {}
+    - - -99.78323
+      - 20.563935999999998
+      - 0.0
+      - ''
+      - {}
+    - - -139.10451999999998
+      - 117.68776799999999
+      - 0.0
+      - ''
+      - {}
+    - - -152.04292
+      - 117.5327
+      - 0.0
+      - SLOWPOK
+      - is_holding_point: [4, true]
+    - - -55.90003
+      - 153.09253999999999
+      - 0.0
+      - DARKRAI
+      - is_holding_point: [4, true]
+    - - -0.8044933999999999
+      - 18.996994
+      - 0.0
+      - PIKACHU
+      - is_holding_point: [4, true]
+    - - 0.14795065
+      - 50.593962000000005
+      - 0.0
+      - CHARMENDER
+      - is_holding_point: [4, true]
+    - - -89.1151
+      - -30.0407
+      - 0.0
+      - ''
+      - {}
+    - - 0.0
+      - 0.0
+      - 0.0
+      - ''
+      - {}
+    - - 100.0
+      - 0.0
+      - 0.0
+      - ''
+      - {}
+    walls: []
+name: warehousermf

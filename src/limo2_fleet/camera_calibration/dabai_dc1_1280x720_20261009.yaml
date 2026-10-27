@@ -1,0 +1,22 @@
+# limo2 Orbbec Dabai DC1 colour camera (/dev/video0), 1280x720 - calibrated 2026-10-09 with
+# camera_calibration (9x7 board, 25.1 mm squares, 147 samples). Run 1 (43 samples) agreed within ~0.5 %.
+image_width: 1280
+image_height: 720
+camera_name: dabai_dc1
+camera_matrix:
+  rows: 3
+  cols: 3
+  data: [909.4576730358672, 0.0, 659.2847145001926, 0.0, 907.4219401654252, 312.39615618534623, 0.0, 0.0, 1.0]
+distortion_model: plumb_bob
+distortion_coefficients:
+  rows: 1
+  cols: 5
+  data: [0.09955749856440664, -0.14209619114802768, 0.00020647086251981183, 0.0038062816049075385, 0.0]
+rectification_matrix:
+  rows: 3
+  cols: 3
+  data: [1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0]
+projection_matrix:
+  rows: 3
+  cols: 4
+  data: [921.4638061523438, 0.0, 664.6844733986654, 0.0, 0.0, 924.8621826171875, 311.90130394197695, 0.0, 0.0, 0.0, 1.0, 0.0]

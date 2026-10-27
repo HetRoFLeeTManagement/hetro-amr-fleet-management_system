@@ -1,0 +1,2 @@
+# fms_dashboard is not a ROS package folder: it holds old copies of the RMF adapter packages (same names as
+# ~/ros2_fleet/src) and node_modules. This file stops colcon from scanning it (duplicate package names).

@@ -1,0 +1,21 @@
+# dependencies.repos - fetched once after cloning ros2_fleet:
+#     cd ros2_fleet && vcs import . < dependencies.repos
+# thirdparty/: 3 vendor packages Open-RMF needs (exact commits used on the fleet laptop)
+# fms_dashboard/: the web dashboard (its own GitHub repo; this branch has the VDA 5050 + Zenoh dashboard)
+repositories:
+  thirdparty/menge_vendor:
+    type: git
+    url: https://github.com/open-rmf/menge_vendor.git
+    version: 9ac199bf09142be4030ce021a5b9955247717f83
+  thirdparty/nlohmann_json_schema_validator_vendor:
+    type: git
+    url: https://github.com/open-rmf/nlohmann_json_schema_validator_vendor.git
+    version: 43358d96f0a458f798d2d347d18ef7177042d304
+  thirdparty/pybind11_json_vendor:
+    type: git
+    url: https://github.com/open-rmf/pybind11_json_vendor
+    version: cba8192a27a3424ba093079352b3a16187824732
+  fms_dashboard:
+    type: git
+    url: https://github.com/HetRoFLeeTManagement/hetro-amr-fleet-management_system.git
+    version: fms_dashboard_vda5050+zenoh
