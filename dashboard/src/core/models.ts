@@ -1,3 +1,4 @@
+import { rotate, unrotate, viewRotationRad } from './view';
 // Shared data models. Coordinates are map metres with y pointing DOWN (screen convention);
 // adapters convert from the ROS map frame (y up) by negating y and yaw.
 
@@ -36,6 +37,8 @@ export interface SiteMap {
   level: string;
   /** Region the camera frames by default (the nav-graph area). */
   focus: Bounds;
+  /** Optional crop of the map image (dashboard frame): hides scan noise outside the building's outer walls. */
+  clip?: Bounds;
   occupancy: OccupancyGrid | null;
   nodes: MapNode[];
   edges: MapEdge[];
@@ -179,6 +182,8 @@ export interface TaskRmf {
   legs: { target: string; nodeId: string | null; status: string }[];
   /** Robots this task is currently waiting on (traffic negotiation). */
   waiting: string[] | null;
+  /** Delivery phase: to_pickup | loading | carrying | unloading | delivered | load_failed | unload_failed. */
+  stage: string | null;
   estimateMs: number | null;
   /** First time each stage was reached (ms since epoch). */
   times: Record<string, number>;
@@ -289,6 +294,12 @@ export function nextStopNode(a: Amr): string | null {
 export const nodeLabel = (n: Pick<MapNode, 'name' | 'kind'>) =>
   n.kind === 'dock' ? n.name.replace(/_dock$/, ' dock') : /^\d+$/.test(n.name) ? `WP ${n.name}` : n.name || 'junction';
 
-/** ROS map frame (y up, yaw CCW) ↔ dashboard frame (y down). The same transform is its own inverse. */
-export const toRosPose = (p: Pose): Pose => ({ x: p.x, y: -p.y, yaw: -p.yaw });
-export const fromRosPose = toRosPose;
+/** ROS map frame (y up, yaw CCW) ↔ dashboard frame (y down, then rotated by the site's view rotation, core/view.ts). */
+export const toRosPose = (p: Pose): Pose => {
+  const u = unrotate(p.x, p.y);
+  return { x: u.x, y: -u.y, yaw: -(p.yaw - viewRotationRad()) };
+};
+export const fromRosPose = (p: Pose): Pose => {
+  const r = rotate(p.x, -p.y);
+  return { x: r.x, y: r.y, yaw: -p.yaw + viewRotationRad() };
+};

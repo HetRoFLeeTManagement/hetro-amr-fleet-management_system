@@ -8,6 +8,7 @@ import { AllocationBoard } from './AllocationBoard';
 import { useUi } from '../../state/uiStore';
 import { StatusPill } from '../common/StatusPill';
 import { Composer } from './Composer';
+import { deliveryStageText } from '../../core/delivery';
 
 const LINGER_MS = 12_000;
 
@@ -127,7 +128,11 @@ function Winner({ task, detailed }: { task: Task; detailed: boolean }) {
   const runner = task.bids
     .filter(b => b.state === 'submitted' && b.fleet !== task.winnerFleet && bidValue(task, b) != null)
     .sort((a, b) => bidValue(task, a)! - bidValue(task, b)!)[0];
-  const tone: Tone = task.paused ? 'err' : task.rmf?.waiting ? 'warn' : TONE[task.status];
+  // delivery: the phase while it runs, and a failed load/unload also after the task ended
+  const deliv = task.type === 'delivery' && (task.status === T.EXECUTING || task.rmf?.stage?.endsWith('failed'))
+    ? deliveryStageText(task.rmf?.stage, task.rmf?.places ?? [], task.rmf?.times)
+    : null;
+  const tone: Tone = task.paused ? 'err' : task.rmf?.waiting ? 'warn' : deliv ? (deliv.tone as Tone) : TONE[task.status];
   // Live: progress is node by node along the route RMF planned; the simulator counts stops.
   const route = task.status === T.EXECUTING ? task.rmf?.route ?? null : null;
   const pct = route?.total ? (route.done / route.total) * 100 : (task.progress.visited / Math.max(1, task.progress.total)) * 100;
@@ -155,9 +160,11 @@ function Winner({ task, detailed }: { task: Task; detailed: boolean }) {
               ? `Waiting for ${task.rmf.waiting.join(', ')}`
               : task.status === T.DISPATCHED && task.note
                 ? task.note
-                : task.type === 'delivery' && task.status === T.EXECUTING
-                  ? 'Delivering'
-                  : WIN_TEXT[task.status] ?? task.status}
+                : deliv
+                  ? deliv.text
+                  : task.type === 'delivery' && task.status === T.EXECUTING
+                    ? 'Delivering'
+                    : WIN_TEXT[task.status] ?? task.status}
         </span>
         <span className="progress">
           <span className="progress-fill" style={{ width: `${pct}%` }} />
@@ -357,7 +364,8 @@ function Kpis({ tasks, filter, onFilter }: { tasks: Task[]; filter: KpiFilter; o
   const failed = live.filter(t => t.status === T.FAILED || t.status === T.CANCELLED);
   const avg = (xs: number[]) => (xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : null);
   const alloc = avg(live.map(t => (t.rmf!.times.awarded ?? 0) - (t.rmf!.times.generated ?? t.createdAt)).filter(x => x > 0));
-  const exec = avg(done.map(t => (t.rmf!.times.completed ?? 0) - (t.rmf!.times.executing ?? 0)).filter(x => x > 0));
+  // both timestamps needed: a task first seen already executing has no 'executing' time (completed - 0 = decades)
+  const exec = avg(done.filter(t => t.rmf!.times.completed && t.rmf!.times.executing).map(t => t.rmf!.times.completed! - t.rmf!.times.executing!).filter(x => x > 0));
   const items: [string, string, Tone | undefined, KpiFilter | 'all' | undefined][] = [
     ['Generated', String(live.length), undefined, 'all'],
     ['In flow', String(live.length - done.length - failed.length), undefined, 'flow'],

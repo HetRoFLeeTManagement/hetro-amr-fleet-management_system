@@ -7,9 +7,11 @@ import { useConfirm } from '../common/Confirm';
 
 const toast = (level: EventLevel, message: string) => fleetSink.event({ level, message, at: Date.now() });
 
-export const MODE_LABEL: Record<CommMode, string> = { zenoh: 'Zenoh', vda: 'VDA 5050' };
+export const MODE_LABEL: Record<CommMode, string> = { zenoh: 'Zenoh', 'zenoh-select': 'Zenoh select', vda: 'VDA 5050' };
 const MODE_HINT: Record<CommMode, string> = {
   zenoh: 'rmw_zenoh: every robot\'s ROS graph is linked to the laptop router (Fleet_Zenoh.sh). All robot topics reach the laptop.',
+  'zenoh-select':
+    'rmw_zenoh, but each robot router only lets what Open-RMF needs cross the Wi-Fi (pose, status/battery, Nav2 goals, RMF heartbeat, limo2 jack, the robot\'s own TF). Lidar scans, costmaps, Nav2 internals and other robots\' TF stay on the robot, so the dashboard shows less live detail.',
   vda: 'VDA 5050 over MQTT: ROS stays on each robot, only VDA 5050 messages cross the Wi-Fi (Fleet_VDA.sh). Pose, speed, battery, jack, tasks and Nav2 goals are available; lidar scans, costmaps and Nav2 plans are not.',
 };
 
@@ -47,7 +49,7 @@ export function ModeSwitch() {
           confirmLabel: 'OK',
           body: (
             <>
-              <p className="modal-lead">Every running robot must be back on its dock in its initial pose, with no task left:</p>
+              <p className="modal-lead">Wait until nothing is in progress:</p>
               <ul className="mode-blockers">
                 {blockers.map(b => (
                   <li key={b}>{b}</li>
@@ -58,13 +60,29 @@ export function ModeSwitch() {
         });
         return;
       }
+      const warnings = snap.modeWarnings ?? [];
       const ok = await confirm({
         title: `Switch to ${MODE_LABEL[to]} mode?`,
-        confirmLabel: `Switch to ${MODE_LABEL[to]}`,
+        confirmLabel: 'All AMRs are parked at their docks — switch',
+        cancelLabel: 'Cancel',
         danger: true,
         body: (
           <>
             <p className="modal-lead">{MODE_HINT[to]}</p>
+            <p>
+              <strong>Before switching, make sure every AMR is parked at its own dock in its initial pose.</strong> The robots
+              restart in the new mode from there.
+            </p>
+            {warnings.length > 0 && (
+              <>
+                <p>The dashboard cannot confirm this right now:</p>
+                <ul className="mode-blockers">
+                  {warnings.map(w => (
+                    <li key={w}>{w}</li>
+                  ))}
+                </ul>
+              </>
+            )}
             <ol className="mode-steps">
               <li>Stops Open-RMF (schedule, dispatcher, fleet adapters).</li>
               <li>Stops the {MODE_LABEL[mode]} robot stacks that are running (robots stay on their docks).</li>
@@ -78,7 +96,7 @@ export function ModeSwitch() {
       if (!ok) return;
     }
     try {
-      const res = await systemCall<{ text: string }>('mode', { mode: to });
+      const res = await systemCall<{ text: string }>('mode', { mode: to, confirmParked: true });
       toast('info', res.text);
     } catch (e) {
       toast('err', (e as Error).message);
@@ -89,7 +107,7 @@ export function ModeSwitch() {
   return (
     <div className="mode-switch" data-unset={snap && !mode ? '' : undefined}>
       <div className="mode-seg" role="radiogroup" aria-label="Robot communication">
-        {(['zenoh', 'vda'] as CommMode[]).map(m => (
+        {(['zenoh', 'zenoh-select', 'vda'] as CommMode[]).map(m => (
           <button
             key={m}
             role="radio"

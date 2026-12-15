@@ -8,7 +8,8 @@ import type { Pose } from '../core/models';
 // repeated pushes of the same sample change nothing. Unstamped samples (simulator) use the simple
 // "ease from where we are to the new pose" interpolation.
 
-const PLAYBACK_DELAY_MS = 150; // > one sample interval (100 ms) so there is always a pair to interpolate
+const PLAYBACK_DELAY_MS = 300; // > one sample interval so there is always a pair to interpolate. 2026-12-14: 150 -> 300:
+// in VDA 5050 mode robots send their pose at 5 Hz (visualization_hz), i.e. a new sample only every 200 ms
 const MAX_EXTRAPOLATE_MS = 250; // a late sample: continue on the last velocity this long, then hold
 const KEEP = 30;
 

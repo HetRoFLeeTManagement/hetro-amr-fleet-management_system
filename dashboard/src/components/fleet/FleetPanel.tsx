@@ -1,5 +1,5 @@
 import { ChevronDown, Gauge, LocateFixed, MapPin, Navigation, OctagonX, PackageOpen, Route, XCircle, Zap } from 'lucide-react';
-import { memo, useState } from 'react';
+import { memo, useEffect, useState } from 'react';
 import { TONE, effectiveStatus, nextStopNode, type Amr, type TopicSample } from '../../core/models';
 import { useFleet } from '../../state/fleetStore';
 import { useAdapter, useAmr, useNodeName } from '../../state/hooks';
@@ -8,6 +8,11 @@ import { useConfirm } from '../common/Confirm';
 import { StatusPill } from '../common/StatusPill';
 import { useSystem } from '../../state/systemStore';
 import { JACK_ROBOTS, JackControl, jackLabel } from '../dev/JackControl';
+/** After an E-STOP the button (now Release) ignores clicks this long. */
+const RELEASE_GUARD_MS = 3000;
+/** robot -> when this page first saw its E-STOP. Module level: the robot card re-mounts on live updates, so a ref
+ *  inside it was reset every time and the guard never ran out. */
+const estopSince = new Map<string, number>();
 
 function BatteryGauge({ soc, charging, known = true }: { soc: number; charging: boolean; known?: boolean }) {
   if (!known)
@@ -193,30 +198,39 @@ const RobotCard = memo(function RobotCard({ id }: { id: string }) {
   // limo2's jack row is always shown (also before the jack server reports in), so re-zero is always findable
   const hasJack = JACK_ROBOTS.includes(id) && !!amr.live;
 
+  // 2026-11-28: E-STOP acts on the first click (no dialog - stopping is always the safe direction). The same button
+  // then becomes Release, so for RELEASE_GUARD_MS it ignores clicks (a double click or a layout shift under the
+  // pointer used to release the robot by accident), and the release dialog is a danger dialog: the keyboard focus
+  // starts on "Keep stopped".
+  useEffect(() => {
+    if (!amr.estop.self) estopSince.delete(id);
+    else if (!estopSince.has(id)) estopSince.set(id, Date.now());
+  }, [amr.estop.self, id]);
   const onEstop = async () => {
     if (amr.estop.self) {
+      if (Date.now() - (estopSince.get(id) ?? 0) < RELEASE_GUARD_MS) return;
       const ok = await confirm({
         title: `Release E-STOP on ${amr.name}?`,
-        confirmLabel: 'Release',
-        body: amr.estop.fleet
-          ? 'The robot E-STOP is cleared, but the global E-STOP is still active and keeps it stopped.'
-          : `${amr.name} resumes its current activity.`,
+        danger: true,
+        confirmLabel: `Release ${amr.name}`,
+        cancelLabel: 'Keep stopped',
+        body: amr.estop.fleet ? (
+          'The robot E-STOP is cleared, but the global E-STOP is still active and keeps it stopped.'
+        ) : (
+          <>
+            <p className="modal-lead">{amr.name} may start moving right away.</p>
+            <p>
+              RMF control comes back: a task that was paused by this E-STOP continues (a cancelled one does not), and an
+              idle robot may drive back to its dock. Make sure its path is clear.
+            </p>
+          </>
+        ),
       });
       if (ok) await adapter.releaseEstop(id);
       return;
     }
-    const ok = await confirm({
-      title: 'Emergency stop',
-      danger: true,
-      confirmLabel: `Stop ${amr.name}`,
-      body: (
-        <>
-          <p className="modal-lead">Stop {amr.name}?</p>
-          <p>Only this robot is affected. It halts immediately and holds position until released.</p>
-        </>
-      ),
-    });
-    if (ok) await adapter.estop(id);
+    estopSince.set(id, Date.now());
+    await adapter.estop(id);
   };
 
   return (

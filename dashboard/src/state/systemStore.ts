@@ -7,7 +7,7 @@ export type StageState = 'idle' | 'pending' | 'running' | 'ok' | 'fail' | 'skipp
 /** router = Zenoh mode only (robot_zenoh.sh), vda = VDA 5050 mode only (robot_vda.sh, the robot's MQTT node). */
 export type StageName = 'clock' | 'router' | 'bringup' | 'nav' | 'watchdog' | 'vda';
 /** How the laptop talks to the robots: rmw_zenoh, or VDA 5050 JSON over MQTT (ROS stays on each machine). */
-export type CommMode = 'zenoh' | 'vda';
+export type CommMode = 'zenoh' | 'zenoh-select' | 'vda';
 
 /** VDA 5050 mode: broker → laptop MQTT clients (talker: commands, listener: robot data). */
 export interface VdaLink {
@@ -60,6 +60,10 @@ export interface SystemSnapshot {
   modeError: { to: CommMode; message: string; at: number } | null;
   /** Why the mode cannot be switched right now (robots not on their docks, tasks running, …). */
   modeBlockers: string[];
+  /** 2026-12-13 temporary: which map/nav graph the launcher and the RMF adapters use (Map 2 = momap, limo1 only). */
+  site?: 'map1' | 'map2';
+  /** about where the robots are - shown in the switch dialog; the operator confirms the AMRs are parked */
+  modeWarnings?: string[];
   vda: VdaLink | null;
   /** VDA mode: shared robots started step by step and stopped with `stop-own` (only the dashboard's own processes). */
   stepRobots?: string[];
@@ -94,6 +98,8 @@ export interface Telemetry {
 /** One task as server/fleet_bridge.py joins it from every RMF topic. Coordinates in the ROS map frame. */
 export interface RmfTaskRecord {
   key: string;
+  /** why the bridge closed it as lost (dispatcher or fleet adapter restarted) */
+  lost_reason?: string;
   task_id: string | null;
   request_id: string | null;
   places: string[];
@@ -111,6 +117,8 @@ export interface RmfTaskRecord {
   state: { status: string; estimate_ms: number | null; start: number | null; finish: number | null; category: string | null; detail: string | null } | null;
   legs: { kind: 'place' | 'graph-wp'; target: string; x: number; y: number; yaw: number; status: string }[];
   waiting: string[] | null;
+  /** Delivery phase (fleet_bridge.py delivery_stage), null for patrols. */
+  stage?: string | null;
   assigned: { fleet: string; robot: string } | null;
   /** Where the robot's route started ("Moving the robot from [place:limo1_dock] …"). */
   start: { kind: 'place' | 'graph-wp'; target: string } | null;
@@ -147,6 +155,12 @@ interface SystemState {
 // One EventSource shared by every open view (System panel, Start/Stop fleet dialog).
 let source: EventSource | null = null;
 let users = 0;
+// 2026-12-13: after a control-server restart the page kept a dead stream (through the Vite proxy no error fires, so
+// EventSource never reconnects) and showed stale data until a reload. Telemetry normally arrives at 10 Hz: silence for
+// STREAM_STALE_MS means the stream is dead -> open a new one.
+const STREAM_STALE_MS = 8000;
+let lastEvent = 0;
+let watchdog: ReturnType<typeof setInterval> | undefined;
 
 export const useSystem = create<SystemState>(set => ({
   link: 'connecting',
@@ -154,17 +168,30 @@ export const useSystem = create<SystemState>(set => ({
   telemetry: null,
   rmf: null,
   connect() {
-    if (users++ === 0) {
+    const open = () => {
+      source?.close();
+      lastEvent = Date.now();
       source = new EventSource('/api/system/events');
-      source.addEventListener('state', e => set({ snap: JSON.parse((e as MessageEvent).data), link: 'up' }));
-      source.addEventListener('telemetry', e => set({ telemetry: JSON.parse((e as MessageEvent).data), link: 'up' }));
-      source.addEventListener('rmf', e => set({ rmf: JSON.parse((e as MessageEvent).data), link: 'up' }));
+      const seen = () => (lastEvent = Date.now());
+      source.addEventListener('state', e => (seen(), set({ snap: JSON.parse((e as MessageEvent).data), link: 'up' })));
+      source.addEventListener('telemetry', e => (seen(), set({ telemetry: JSON.parse((e as MessageEvent).data), link: 'up' })));
+      source.addEventListener('rmf', e => (seen(), set({ rmf: JSON.parse((e as MessageEvent).data), link: 'up' })));
       // VDA 5050 developer view: live JSON <-> ROS conversion samples (only sent while that view is open)
       source.addEventListener('vdatrace', e => useVdaTrace.getState().add(JSON.parse((e as MessageEvent).data)));
       source.onerror = () => set({ link: 'down', telemetry: null }); // EventSource reconnects by itself
+    };
+    if (users++ === 0) {
+      open();
+      watchdog = setInterval(() => {
+        if (Date.now() - lastEvent > STREAM_STALE_MS) {
+          set({ link: 'down', telemetry: null });
+          open();
+        }
+      }, 2000);
     }
     return () => {
       if (--users === 0) {
+        clearInterval(watchdog);
         source?.close();
         source = null;
       }

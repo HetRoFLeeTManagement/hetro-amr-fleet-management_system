@@ -156,11 +156,12 @@ function SavedSets({ picked, setPicked, presets }: { picked: string | null; setP
  *  decides whether it bids (limo2_fleet: screw jack → pallet only), and the winner uses its own mechanism -
  *  so no handler and no quantity (always 1) in the request. Add a type here when a fleet can carry it. */
 const ITEM_TYPES: { sku: string; label: string; carriedBy: string }[] = [
-  { sku: 'pallet', label: 'Pallet', carriedBy: 'limo2 (screw jack)' },
+  { sku: 'pallet', label: 'Pallet / shelf', carriedBy: 'limo2 (AprilTag dock under the shelf + screw jack)' },
 ];
 const DELIVERY_HINT =
-  'One delivery = two nodes: the robot drives to the pick-up node and loads, then to the drop-off node and unloads. ' +
-  'RMF gives it only to a fleet whose mechanism can carry the item type.';
+  'One delivery = two nodes: the robot drives to the pick-up node, docks under the shelf and lifts it, carries it ' +
+  "to the drop-off node, lowers it and reverses out. Pick-up = the shelf's staging node (0.7-0.8 m in front of " +
+  'its legs). RMF gives it only to a fleet whose mechanism can carry the item type.';
 
 function WaypointPicker() {
   const map = useFleet(s => s.map);

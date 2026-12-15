@@ -20,6 +20,7 @@ import {
 } from '../../core/models';
 import { buildGraph, routeThrough, type Graph } from '../../core/graph';
 import { FLEETS, ROBOTS, loadSite, type RobotSpec } from '../mock/MockFleetAdapter';
+import { deliveryStageText } from '../../core/delivery';
 import {
   systemCall,
   useSystem,
@@ -29,6 +30,7 @@ import {
   type RobotStack,
   type RobotTelemetry,
   type StageName,
+  type SystemSnapshot,
   type Telemetry,
 } from '../../state/systemStore';
 
@@ -129,12 +131,21 @@ export class LiveFleetAdapter implements FleetAdapter {
         this.taskSig.set(r.key, sig);
         sink.upsertTask(task);
       }
+      // 2026-11-28: a card the bridge no longer reports (bridge or RMF restarted) must not stay "Dispatched" and keep
+      // its robot looking busy: close it as cancelled.
+      const known = new Set(recs.map(r => r.key));
+      for (const [id, t] of this.shownTasks)
+        if (!known.has(id) && !TERMINAL.has(t.status)) {
+          const lost = { ...t, status: T.CANCELLED, note: 'lost: no longer known to RMF / the dashboard bridge', updatedAt: now };
+          this.shownTasks.set(id, lost);
+          sink.upsertTask(lost);
+        }
     }
 
     sink.upsertAmrs(amrs);
     const anyStopped = Object.keys(rmf?.estop ?? {}).length > 0;
     if (!anyStopped && this.globalEstop) this.globalEstop = false;
-    sink.setFleet({ connection: connection(link, telemetry, rmf), estop: this.globalEstop && anyStopped });
+    sink.setFleet({ connection: connection(link, telemetry, rmf, snap), estop: this.globalEstop && anyStopped });
   }
 
   private nodeId(place: string) {
@@ -252,6 +263,7 @@ export class LiveFleetAdapter implements FleetAdapter {
         timeline: r.timeline,
         legs: r.legs.map(l => ({ target: l.kind === 'graph-wp' ? `wp ${l.target}` : l.target, nodeId: this.refNode(l.kind, l.target), status: l.status })),
         waiting: r.waiting,
+        stage: r.stage ?? null,
         estimateMs: r.state?.estimate_ms ?? null,
         times: r.times,
         bidWindowS: r.bid_window_s,
@@ -268,7 +280,7 @@ export class LiveFleetAdapter implements FleetAdapter {
     byTaskId: Map<string, RmfTaskRecord>,
   ): Amr {
     const dock = this.site!.nodes.find(n => n.robotId === spec.id);
-    const dockPose: Pose = { x: dock?.x ?? 0, y: dock?.y ?? 0, yaw: (-spec.dockYawDeg * Math.PI) / 180 };
+    const dockPose: Pose = { x: dock?.x ?? 0, y: dock?.y ?? 0, yaw: fromRosPose({ x: 0, y: 0, yaw: (spec.dockYawDeg * Math.PI) / 180 }).yaw };
     const online = !!t?.online;
     const runningStage = stack ? (Object.keys(stack.stages) as StageName[]).find(s => stack.stages[s] === 'running' || stack.stages[s] === 'pending') : undefined;
     const starting = !!runningStage; // drivers publish odom during bringup: "starting" wins until the launcher is done
@@ -339,7 +351,8 @@ export class LiveFleetAdapter implements FleetAdapter {
       detail = moving ? 'Manual · driving to Nav2 goal' : 'Manual · Nav2 goal set';
     } else if (rr?.status === 'working' && rec) {
       status = rec.origin === 'system' ? AmrStatus.RETURNING : AmrStatus.EXECUTING;
-      detail = rec.waiting ? `Waiting for traffic: ${rec.waiting.join(', ')}` : '';
+      const deliv = deliveryStageText(rec.stage, rec.places, rec.times);
+      detail = rec.waiting ? `Waiting for traffic: ${rec.waiting.join(', ')}` : deliv ? `Delivery · ${deliv.text}` : '';
     } else if (homing && path && path.next < path.points.length) {
       status = AmrStatus.RETURNING;
       detail = `Returning to ${dock ? nodeLabel(dock) : 'its dock'} (RMF idle behaviour: charge)`;
@@ -595,6 +608,9 @@ function distToSegment(p: Point, a: Point, b: Point) {
 function taskStatus(r: RmfTaskRecord, now: number): { status: Task['status']; note: string } {
   const s = r.state?.status;
   const who = r.assigned?.robot ?? r.dispatch?.robot;
+  // the bridge closes a task the restarted RMF dispatcher no longer knows (dispatch status 'lost')
+  // ... and one its restarted fleet adapter dropped (lost_reason, 2026-12-13)
+  if ((r.dispatch?.status as string) === 'lost') return { status: T.CANCELLED, note: r.lost_reason ?? 'lost: RMF task dispatcher restarted' };
   if (s === 'completed') return { status: T.COMPLETED, note: '' };
   if (s === 'failed' || s === 'error')
     return { status: T.FAILED, note: who ? r.state?.detail || `failed on ${who}` : r.dispatch?.errors.join('; ') || 'no fleet could take it' };
@@ -620,10 +636,15 @@ function taskLabel(r: RmfTaskRecord) {
   return r.request_id?.match(/^wms_([A-Za-z0-9]+)_/)?.[1] ?? r.key.slice(0, 12);
 }
 
-function connection(link: 'connecting' | 'up' | 'down', tel: Telemetry | null, rmf: RmfSnapshot | null) {
+function connection(link: 'connecting' | 'up' | 'down', tel: Telemetry | null, rmf: RmfSnapshot | null, system: SystemSnapshot | null) {
   if (link === 'down') return { source: 'live', status: 'disconnected' as const, detail: 'Control server not reachable — on the laptop: npm run control' };
   if (!tel) return { source: 'live', status: 'connecting' as const, detail: 'Waiting for robot telemetry…' };
-  if (tel.bridge !== 'up') return { source: 'live', status: 'disconnected' as const, detail: 'Fleet bridge down (restarting)' };
+  if (tel.bridge !== 'up') {
+    if (system?.mode && system.mode !== 'vda' && !system.laptopRouter)
+      return { source: 'live', status: 'connecting' as const, detail: 'Laptop Zenoh router is down — start the fleet or use Fleet Control to start the router' };
+    if (tel.bridge === 'starting') return { source: 'live', status: 'connecting' as const, detail: 'Dashboard fleet bridge is starting…' };
+    return { source: 'live', status: 'disconnected' as const, detail: 'Fleet bridge down (restarting)' };
+  }
   const n = Object.values(tel.robots).filter(r => r.online).length;
   const fleets = Object.values(rmf?.fleets ?? {}).filter(f => f.alive).length;
   return {

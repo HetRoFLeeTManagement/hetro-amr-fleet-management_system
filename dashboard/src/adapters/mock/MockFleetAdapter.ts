@@ -1,6 +1,7 @@
 import { load as loadYaml } from 'js-yaml';
 import type { FleetAdapter, FleetSink } from '../FleetAdapter';
 import { buildGraph, polylineLength, shortestPath, type Graph } from '../../core/graph';
+import { setViewRotationDeg } from '../../core/view';
 import { buildSite, occupancyAt, occupancyFromPgm, type MapYaml, type RmfNavGraph } from '../../core/site';
 import {
   AmrStatus as S,
@@ -8,6 +9,7 @@ import {
   TERMINAL_TASK,
   nodeLabel,
   toRosPose,
+  fromRosPose,
   type Amr,
   type AmrStatus,
   type Bid,
@@ -44,7 +46,11 @@ const JACK_DOWN = 3.3;
 const DELIVERY_SKUS: Record<string, string[]> = { limo2_fleet: ['pallet'] };
 
 /** Site manifest; lists the map and nav graph files in the same folder. See public/site/README.md. */
-const SITE_DIR = '/site/';
+// 2026-12-13: Map 1 = /site/, Map 2 (temporary momap hall) = /site/map2/; chosen with the header Map switch (SiteSwitch.tsx).
+export type SiteId = 'map1' | 'map2';
+export const SITE_KEY = 'fms.site';
+export const currentSite = (): SiteId => (typeof localStorage !== 'undefined' && localStorage.getItem(SITE_KEY) === 'map2' ? 'map2' : 'map1');
+const SITE_DIR = currentSite() === 'map2' ? '/site/map2/' : '/site/';
 
 export const FLEETS: Fleet[] = [
   // 2026-10-07: one RMF fleet per Limo (limo2 has the screw jack and is the only delivery fleet)
@@ -144,12 +150,19 @@ export async function loadSite(): Promise<SiteMap> {
     if (!res.ok) throw new Error(`${SITE_DIR}${file}: HTTP ${res.status}`);
     return res;
   };
-  const manifest = (await (await get('site.json')).json()) as { name: string; graph: string; map: string };
+  // optional `chargers` (robot -> charger vertex) for sites whose dock names differ from the fleet configs (Map 2)
+  // optional `viewRotationDeg`: draw a slanted map square (core/view.ts); set before anything is converted
+  const manifest = (await (await get('site.json')).json()) as { name: string; graph: string; map: string; chargers?: Record<string, string>; viewRotationDeg?: number; viewClip?: number[] };
+  setViewRotationDeg(Number(manifest.viewRotationDeg ?? 0));
   const [graphText, metaText] = await Promise.all([get(manifest.graph).then(r => r.text()), get(manifest.map).then(r => r.text())]);
   const meta = loadYaml(metaText) as MapYaml & { image: string };
   const image = await get(meta.image).then(r => r.arrayBuffer());
   const graph = loadYaml(graphText) as RmfNavGraph;
-  return buildSite(manifest.name, graph, Object.fromEntries(ROBOTS.map(r => [r.id, r.charger])), occupancyFromPgm(image, meta));
+  const chargers = manifest.chargers ?? Object.fromEntries(ROBOTS.map(r => [r.id, r.charger]));
+  // optional `viewClip` [minX, minY, maxX, maxY] in the dashboard frame (after the view rotation): crop of the map image
+  const c = manifest.viewClip;
+  const clip = c && c.length === 4 ? { minX: c[0], minY: c[1], maxX: c[2], maxY: c[3] } : undefined;
+  return buildSite(manifest.name, graph, chargers, occupancyFromPgm(image, meta), clip);
 }
 
 /**
@@ -225,7 +238,7 @@ export class MockFleetAdapter implements FleetAdapter {
         continue;
       }
       this.robots.push({
-        spec, id: spec.id, dockId: dock.id, x: dock.x, y: dock.y, yaw: wrap((-spec.dockYawDeg * Math.PI) / 180),
+        spec, id: spec.id, dockId: dock.id, x: dock.x, y: dock.y, yaw: wrap(fromRosPose({ x: 0, y: 0, yaw: (spec.dockYawDeg * Math.PI) / 180 }).yaw),
         v: 0, w: 0, soc: spec.soc, status: S.CHARGING, estop: false, taskId: null, route: null, edge: null,
         dwell: 0, statusUntil: 0, detail: `Docked at ${nodeLabel(dock)}`, manual: false, navGoal: null, rotateTo: null,
         queue: [], hold: new Set([dock.id]), waitingFor: null, waited: 0, replans: 0, jack: 0,

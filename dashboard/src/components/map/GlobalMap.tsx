@@ -1,4 +1,4 @@
-import { Maximize, Minus, OctagonX, Plus, Route, Tag, Undo2 } from 'lucide-react';
+import { LocateFixed, Maximize, Minus, OctagonX, Plus, Route, Tag, Undo2, Waypoints } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
 import { effectiveStatus, nodeLabel, toRosPose } from '../../core/models';
 import { useFleet } from '../../state/fleetStore';
@@ -358,6 +358,7 @@ export function GlobalMap() {
         >
           <Route size={16} />
         </button>
+        <MapViewToggle />
       </div>
 
       <Legend />
@@ -385,5 +386,22 @@ export function GlobalMap() {
       </div>
       <Toasts />
     </main>
+  );
+}
+
+/** 2026-12-14: TF view (real pose) <-> Graph view (robots drawn on their lane / node). Display only. */
+function MapViewToggle() {
+  const view = useUi(s => s.mapView);
+  const graph = view === 'graph';
+  return (
+    <button
+      className="tool-btn"
+      title={graph ? 'Graph view: robots drawn on their lane / node (click for real TF pose)' : 'TF view: robots at their real localized pose (click to draw them on lanes / nodes)'}
+      aria-label="Toggle TF / graph view"
+      aria-pressed={graph}
+      onClick={() => useUi.getState().setMapView(graph ? 'tf' : 'graph')}
+    >
+      {graph ? <Waypoints size={16} /> : <LocateFixed size={16} />}
+    </button>
   );
 }

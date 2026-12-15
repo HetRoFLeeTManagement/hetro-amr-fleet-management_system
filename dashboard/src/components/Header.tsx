@@ -8,6 +8,7 @@ import { Loader2, Play, Power } from 'lucide-react';
 import { useSystem } from '../state/systemStore';
 import { isDemo, setDemo } from '../adapters';
 import { ModeSwitch } from './system/CommMode';
+import { SiteSwitch } from './system/SiteSwitch';
 
 function Clock() {
   const [now, setNow] = useState(() => new Date());
@@ -141,6 +142,7 @@ export function Header() {
         </div>
       </div>
       {!isDemo() && <ModeSwitch />}
+      {!isDemo() && <SiteSwitch />}
 
       <StatusChip sys={sys} reasons={reasons} notes={notes} />
 

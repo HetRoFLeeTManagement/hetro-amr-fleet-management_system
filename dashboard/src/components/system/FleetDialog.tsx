@@ -5,6 +5,7 @@ import { fleetSink } from '../../state/fleetStore';
 import { fetchReach, jobRunning, stackHealth, systemCall, useSystem, type ReachReport } from '../../state/systemStore';
 import { StageTrack } from './StageTrack';
 import { MODE_LABEL, VdaLinkChain, VdaRobotLink } from './CommMode';
+import { useConfirm } from '../common/Confirm';
 
 const toast = (level: EventLevel, message: string) => fleetSink.event({ level, message, at: Date.now() });
 const REACH_EVERY_MS = 5000;
@@ -31,6 +32,35 @@ export function FleetDialog({ onClose }: { onClose: () => void }) {
   const [sel, setSel] = useState<string[] | null>(null);
   const [thenRmf, setThenRmf] = useState(true);
   const pendingRmf = useRef<number | null>(null); // job id after which RMF should start
+  const confirm = useConfirm();
+  const [routerBusy, setRouterBusy] = useState(false);
+  const restartRouter = async () => {
+    const ok = await confirm({
+      title: 'Restart the laptop Zenoh router?',
+      danger: true,
+      confirmLabel: 'Restart router',
+      body: (
+        <>
+          <p className="modal-lead">Restarts robust_zenohd.sh on this laptop and reconnects the dashboard.</p>
+          <p>
+            Only with <strong>every robot stack stopped</strong>: restarting the hub while robots are linked makes them all
+            reconnect at once, which can jam it. Afterwards start the robots again one by one. Use it when the router is down
+            or stuck (e.g. after a laptop power loss).
+          </p>
+        </>
+      ),
+    });
+    if (!ok) return;
+    setRouterBusy(true);
+    try {
+      const res = await systemCall<{ text: string }>('laptop/router/restart', {});
+      toast('info', res.text);
+    } catch (e) {
+      toast('err', (e as Error).message);
+    } finally {
+      setRouterBusy(false);
+    }
+  };
 
   const check = async () => {
     setChecking(true);
@@ -139,6 +169,17 @@ export function FleetDialog({ onClose }: { onClose: () => void }) {
             <span className="pill" data-tone={reach.laptopRouter ? 'ok' : 'warn'} title={vda ? 'Mosquitto MQTT broker on the laptop, port 1883' : 'Hub Zenoh router tcp/192.168.0.140:7447'}>
               {vda ? `MQTT broker ${reach.laptopRouter ? 'up' : 'down'}` : `Laptop router ${reach.laptopRouter ? 'up' : 'down — starts with the fleet'}`}
             </span>
+          )}
+          {mode && !vda && (
+            <button
+              className="btn btn-ghost btn-sm"
+              disabled={routerBusy || busy || robots.some(running)}
+              onClick={restartRouter}
+              title={robots.some(running) ? "Stop the robot stacks first - restarting the hub while robots are linked jams it" : "Restart the laptop's Zenoh router (robust_zenohd.sh) and reconnect the dashboard"}
+            >
+              {routerBusy ? <Loader2 size={14} className="spin" /> : <RefreshCw size={14} />}
+              Restart router
+            </button>
           )}
         </div>
 

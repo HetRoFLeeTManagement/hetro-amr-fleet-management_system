@@ -16,6 +16,7 @@ laptop router); JSON lines out on stdout, JSON commands in on stdin.
 """
 import json
 import math
+import os
 import queue
 import re
 import sys
@@ -23,12 +24,15 @@ import threading
 import time
 import uuid
 from collections import deque
+from pathlib import Path
 
 import rclpy
 from rclpy.node import Node
 from rclpy.qos import QoSProfile, ReliabilityPolicy, DurabilityPolicy, HistoryPolicy, qos_profile_sensor_data
 from geometry_msgs.msg import PoseWithCovarianceStamped, PoseStamped
 from action_msgs.srv import CancelGoal
+from rclpy.action import ActionClient
+from nav2_msgs.action import NavigateToPose
 from action_msgs.msg import GoalStatusArray
 from nav_msgs.msg import Odometry
 from sensor_msgs.msg import LaserScan, BatteryState
@@ -53,7 +57,7 @@ ROBOTS = {
 }
 # Robots with a payload mechanism served by ~/esp32_jack/jack_server.py (2026-10-08: limo2 screw jack).
 JACK_ROBOTS = ('limo2',)
-JACK_ACTIONS = ('jog_up', 'jog_down', 'jog_stop', 'up', 'down', 'mark_down', 'mark_up')
+JACK_ACTIONS = ('jog_up', 'jog_down', 'jog_stop', 'up', 'down', 'mark_down', 'mark_up', 'home')
 TICK_S = 0.1           # output rate (10 Hz); the browser replays the samples on their TF stamps
 ONLINE_S = 3.0         # a robot is "online" while its odom or scan arrived within this window
 RATE_WINDOW_S = 3.0
@@ -173,6 +177,26 @@ class Telemetry(Node):
             a = self.s[name]['amcl']
             return dict(x=a['x'], y=a['y'], yaw=a['yaw'], src='amcl_pose', age=None, stamp=None) if a else None
 
+    def pose_speed(self, name):
+        """Zenoh select mode (2026-12-13): odom stays on the robot, so the dashboard showed 0.00 m/s while robots drove.
+        Speed from the map->base TF pose over ~1 s instead (v signed by heading, w from yaw change)."""
+        p = self.pose(name)
+        if not p:
+            return None
+        now = self.now()
+        h = self.s[name].setdefault('ptrail', deque(maxlen=20))
+        h.append((now, p['x'], p['y'], p['yaw']))
+        old = next((q for q in h if now - q[0] <= 1.2), None)
+        if not old or now - old[0] < 0.4:
+            return None
+        dt = now - old[0]
+        dx, dy = p['x'] - old[1], p['y'] - old[2]
+        v = math.hypot(dx, dy) / dt
+        if dx * math.cos(p['yaw']) + dy * math.sin(p['yaw']) < 0:
+            v = -v
+        w = math.atan2(math.sin(p['yaw'] - old[3]), math.cos(p['yaw'] - old[3])) / dt
+        return dict(v=round(v, 3), vx=round(v, 3), vy=0.0, w=round(w, 3), src='tf')
+
     def emit(self):
         now = self.now()
         out = {}
@@ -181,8 +205,13 @@ class Telemetry(Node):
             # Gone for a while: forget the old session so a restart never shows stale AMCL/battery values.
             if st['last'] and now - max(st['last'].values()) > 10 and (st['amcl'] or st['volts'] is not None):
                 st.update(amcl=None, odom=None, volts=None)
-            fresh = [now - st['last'][k] for k in ('odom', 'scan') if k in st['last']]
+            fresh = [now - st['last'][k] for k in ('odom', 'scan', 'battery') if k in st['last']]
             online = bool(fresh) and min(fresh) < ONLINE_S
+            if not online:
+                # Zenoh select mode (2026-11-30): odom/scan stay on the robot; its own TF (live position) and its
+                # battery/status still reach the laptop, so a fresh map->base TF also means the robot is up.
+                p = self.pose(name)
+                online = bool(p) and p.get('src') == 'tf' and p.get('age') is not None and p['age'] < ONLINE_S
             volts = st['volts']
             soc = None
             if volts is not None:
@@ -194,7 +223,7 @@ class Telemetry(Node):
                 lastSeenS=None if last_any is None else round(now - last_any, 1),
                 pose=self.pose(name) if online else None,
                 amcl=st['amcl'],
-                odom=st['odom'] if online else None,
+                odom=(st['odom'] if online and now - st['last'].get('odom', 0) < ONLINE_S else self.pose_speed(name)) if online else None,
                 battery=None if volts is None else dict(volts=round(volts, 2), soc=soc,
                                                         stale=now - st['last'].get('battery', 0) > 10),
                 topics={k: r.hz(now) for k, r in st['rates'].items()},
@@ -221,6 +250,8 @@ class Telemetry(Node):
 
 _out_lock = threading.Lock()
 
+
+GOAL_WAIT_S = 3.0  # dashboard Nav2 goal: how long to wait for the action server to be discovered
 
 def emit(obj):
     line = json.dumps(obj, separators=(',', ':'))
@@ -288,6 +319,55 @@ RETRY_S = 5.0
 MAX_ATTEMPTS = 3
 MAX_TASKS = 150
 FROM_RE = re.compile(r'from \[(place|graph-wp):([^\]]+)\]')
+# 2026-12-01 delivery phases. rmf_fleet_adapter tasks/Delivery.cpp builds a delivery as two phases:
+#   "Pick up"  = Go to [place:P] + "Dispense items (pallet)"  -> /dispenser_requests -> payload_handler -> jack UP
+#   "Drop Off" = Go to [place:D] + "Ingest items (pallet)"    -> /ingestor_requests  -> payload_handler -> jack DOWN
+# The jack stays UP between the two (nothing commands it). The stage is read from those event statuses.
+ACTIVE_EV = ('underway', 'delayed', 'blocked')     # 'standby' = not started yet
+FAILED_EV = ('failed', 'error')
+DELIVERY_STAGE_TEXT = {
+    'to_pickup': 'Going to pick-up {pick}',
+    # 2026-12-14: limo2 load = shelf_pick (dock under the shelf + jack UP), unload = shelf_drop (jack DOWN + reverse out)
+    'loading': 'Loading at {pick} - docking under the shelf + jack UP',
+    'carrying': 'Carrying the shelf to drop-off {drop} - jack UP',
+    'unloading': 'Unloading at {drop} - jack DOWN + reversing out',
+    'delivered': 'Delivered at {drop} - jack DOWN',
+    'load_failed': 'Load failed at {pick} (shelf pick did not finish)',
+    'unload_failed': 'Unload failed at {drop} (shelf drop did not finish)',
+}
+
+
+def delivery_stage(d):
+    """to_pickup / loading / carrying / unloading / delivered / load_failed / unload_failed, or None."""
+    item = {}
+    for ph in (d.get('phases') or {}).values():
+        for ev in (ph.get('events') or {}).values():
+            name = str(ev.get('name') or '')
+            if name.startswith('Dispense items'):
+                item['pick'] = str(ev.get('status') or '')
+            elif name.startswith('Ingest items'):
+                item['drop'] = str(ev.get('status') or '')
+    status = str(d.get('status') or '')
+    pick, drop = item.get('pick'), item.get('drop')
+    if status in ('canceled', 'killed'):
+        return None                                    # the card shows CANCELLED itself
+    if pick in FAILED_EV:
+        return 'load_failed'
+    if drop in FAILED_EV:
+        return 'unload_failed'
+    if drop == 'completed' or (status == 'completed' and pick == 'completed'):
+        return 'delivered'
+    if drop in ACTIVE_EV:
+        return 'unloading'
+    if pick == 'completed':
+        return 'carrying'
+    if pick in ACTIVE_EV:
+        return 'loading'
+    if status in ('underway', 'standby', 'queued', 'blocked', 'delayed'):
+        return 'to_pickup'
+    return None
+
+
 MOVE_RE = re.compile(r'Move to \[(place|graph-wp):([^\]]+)\]\s*<\s*([-\d.e+]+)\s+([-\d.e+]+)\s+([-\d.e+]+)\s*>')
 DISPATCH_STATUS = {0: 'uninitialized', 1: 'queued', 2: 'selected', 3: 'dispatched', 4: 'failed_to_assign', 5: 'canceled_in_flight'}
 
@@ -308,6 +388,15 @@ def err_text(e):
     return str(e)
 
 
+LOST_QUIET_MS = 60_000  # mark_lost: no task state from the adapter for this long
+# 2026-12-13: a fleet adapter that restarts forgets its old task queue; the dispatcher still lists those tasks as
+# dispatched to it, and the new adapter ignores their awards ("award ... before receiving BidNotice"). A fleet whose
+# fleet_state comes back after ADAPTER_GAP_MS starts a new epoch; its open tasks with no task state from the new
+# adapter within ORPHAN_GRACE_MS are closed as lost.
+ADAPTER_GAP_MS = 8_000
+ORPHAN_GRACE_MS = 15_000
+
+
 class RmfFlow:
     """Joins every RMF message about a task into one record, keyed by the request_id when we saw the request
     (otherwise the RMF task id), so a task keeps the same key from generation to completion."""
@@ -324,10 +413,27 @@ class RmfFlow:
         self.commands = queue.Queue()
         self.manual_pubs = {}     # topic -> publisher (manual pose estimate / Nav2 goal)
         self.estopped = {}        # robot -> {'fleet', 'task_id', 'token', 'at'}: software E-STOP in force
+        # 2026-11-28: the E-STOP set survives a bridge restart (it used to be memory only, so a restarted bridge showed
+        # an E-STOPPED robot as free while RMF still had its commission off - or a restarted adapter had it back on).
+        self.estop_file = Path(os.environ.get('ROS2_FLEET', str(Path(__file__).resolve().parents[3]))) / 'dashboard_data' / 'estop_state.json'
+        self.estop_asserted = {}  # robot -> monotonic time commission-off was last (re)sent
+        self.estop_load()
+        self.missing = {}         # task_id -> consecutive /dispatch_states without it (dispatcher restart detection)
+        self.fleet_epoch = {}     # fleet -> ms when its fleet_state came back after a gap (adapter restarted)
+        self.started = now_ms()
+        self.replay_pruned = False
         self.control_reqs = {}    # request_id -> (kind, robot): interrupt / commission requests awaiting an answer
         self.control_pubs = []    # [(publisher, close_at)] immediate transient-local publishers
         self.estop_errors = []
         self.cancel_clients = {}  # robot -> navigate_to_pose cancel service client
+        # 2026-12-13: dashboard Nav2 goals go through the navigate_to_pose ACTION (allowed over Wi-Fi in Zenoh select,
+        # bridged in VDA mode, acknowledged by Nav2). The old one-shot /<r>/goal_pose publish was blocked by the Zenoh
+        # select allow-list and could be lost on a brand-new publisher before discovery matched it.
+        self.nav_clients = {}     # robot -> NavigateToPose action client
+        self.goal_waits = []      # goals waiting (max GOAL_WAIT_S) for the action server to be discovered
+        # pose-estimate publishers created up front so discovery is done before the first click
+        for r in ROBOTS:
+            self.pub(f'/{r}/initialpose', PoseWithCovarianceStamped)
         self.trace_sub = None     # /vda5050/trace subscription, only while the developer view shows it
         self.jack_clients = {}    # /<robot>/jack_* service -> Trigger client
         latched = QoSProfile(depth=10, reliability=ReliabilityPolicy.RELIABLE, durability=DurabilityPolicy.TRANSIENT_LOCAL)
@@ -352,6 +458,7 @@ class RmfFlow:
         node.create_subscription(ItineraryClear, '/rmf_traffic/itinerary_clear', self.on_itinerary_clear, traffic)
         node.create_timer(0.05, self.pump)
         node.create_timer(0.5, self.flush)
+        node.create_timer(5.0, self.estop_tick)
         self.last_flush = 0.0
         threading.Thread(target=self.read_stdin, daemon=True).start()
 
@@ -362,7 +469,7 @@ class RmfFlow:
             r = self.tasks[key] = dict(key=key, task_id=None, request_id=None, places=[], requester=None, category='patrol',
                                        origin='external', created=now_ms(), updated=now_ms(), times={}, timeline=[],
                                        bids={}, bid_window_s=None, dispatch=None, response=None, state=None, legs=[],
-                                       waiting=None, assigned=None, start=None)
+                                       waiting=None, assigned=None, start=None, stage=None)
             self.trim()
         r.update({k: v for k, v in init.items() if v is not None})
         return r
@@ -425,6 +532,7 @@ class RmfFlow:
             j = res
             if kind == 'interrupt' and ok and robot in self.estopped:
                 self.estopped[robot]['token'] = j.get('token')
+                self.estop_save()
             if not ok:
                 self.estop_errors.append(f"{robot}: {kind} rejected: {'; '.join(err_text(e) for e in j.get('errors', [])) or '?'}")
                 del self.estop_errors[:-10]
@@ -488,13 +596,17 @@ class RmfFlow:
             self.event(r, 'bid', f"{fleet} did not bid" + (f": {'; '.join(err_text(e) for e in msg.errors)}" if msg.errors else ''))
 
     def on_dispatch(self, msg):
-        for d in list(msg.active) + list(msg.finished):
+        self.mark_lost({d.task_id for d in list(msg.active) + list(msg.finished)})
+        # 'finished' is the dispatcher's history (up to 100 past dispatches, re-sent every 2 s): an id we do not know
+        # is an old task from before this bridge started - only adopt it when a robot is running it right now
+        running = {st.get('task_id') for v in self.fleets.values() for st in (v.get('robots') or {}).values() if isinstance(st, dict)}
+        for d in list(msg.active) + [d for d in msg.finished if d.task_id in self.by_task_id or d.task_id in running]:
             r = self.link(d.task_id)
             status = DISPATCH_STATUS.get(d.status, str(d.status))
             new = dict(status=status, fleet=d.assignment.fleet_name or None,
                        robot=d.assignment.expected_robot_name or None, errors=[err_text(e) for e in d.errors])
-            if r['dispatch'] == new:
-                continue
+            if r['dispatch'] == new or r.get('lost_reason'):
+                continue  # (an orphan closed by mark_orphans stays closed although the dispatcher still lists it)
             old = (r['dispatch'] or {}).get('status')
             r['dispatch'] = new
             if status == old:
@@ -510,6 +622,27 @@ class RmfFlow:
             elif status == 'canceled_in_flight':
                 self.event(r, 'canceled', 'Canceled during the auction')
 
+    def mark_lost(self, known):
+        """A task RMF had dispatched that the dispatcher no longer lists (active or finished) - the dispatcher was
+        restarted and forgot it - is closed as cancelled, so its card does not stay 'Dispatched' for ever."""
+        for task_id, key in list(self.by_task_id.items()):
+            r = self.tasks.get(key)
+            if not r or task_id in known or not r['dispatch']:
+                self.missing.pop(task_id, None)
+                continue
+            if any(k in r['times'] for k in ('completed', 'failed', 'canceled')):
+                continue
+            # a restarted dispatcher forgets tasks its fleet adapters are still running: only close a task whose
+            # adapter has gone quiet about it too
+            if now_ms() - r.get('state_at', 0) < LOST_QUIET_MS:
+                self.missing.pop(task_id, None)
+                continue
+            self.missing[task_id] = self.missing.get(task_id, 0) + 1
+            if self.missing[task_id] >= 3:  # ~6 s of dispatch_states (published every 2 s) without it
+                self.missing.pop(task_id, None)
+                r['dispatch'] = dict(r['dispatch'], status='lost')
+                self.event(r, 'canceled', 'No longer known to RMF (task dispatcher restarted) - closed')
+
     def on_task_state(self, msg):
         try:
             d = json.loads(msg.data).get('data', {})
@@ -519,6 +652,7 @@ class RmfFlow:
         if not task_id:
             return
         r = self.link(task_id)
+        r['state_at'] = now_ms()
         booking = d.get('booking') or {}
         if r['requester'] is None:
             r['requester'] = booking.get('requester')
@@ -546,6 +680,11 @@ class RmfFlow:
                     waiting = who or ['traffic']
         r['legs'] = legs
         r['waiting'] = waiting
+        stage = delivery_stage(d) if str(d.get('category') or r['category']).lower() == 'delivery' else None
+        if stage and stage != r.get('stage'):
+            p = (r['places'] + ['?', '?'])[:2]
+            self.event(r, 'delivery_' + stage, DELIVERY_STAGE_TEXT[stage].format(pick=p[0], drop=p[1]))
+        r['stage'] = stage
         r['state'] = dict(status=status, estimate_ms=d.get('estimate_millis'), start=d.get('unix_millis_start_time'),
                           finish=d.get('unix_millis_finish_time'), category=d.get('category'),
                           detail=d.get('detail') if isinstance(d.get('detail'), str) else None)
@@ -577,7 +716,28 @@ class RmfFlow:
             return
         name = d.get('name')
         if name:
+            prev = self.fleets.get(name)
+            if prev is None or now_ms() - prev['at'] > ADAPTER_GAP_MS:
+                self.fleet_epoch[name] = now_ms()
             self.fleets[name] = dict(robots=d.get('robots', {}), at=now_ms())
+            self.dirty = True
+            self.mark_orphans(name)
+
+    def mark_orphans(self, fleet):
+        epoch = self.fleet_epoch.get(fleet)
+        if not epoch or now_ms() - epoch < ORPHAN_GRACE_MS:
+            return
+        for r in self.tasks.values():
+            if any(k in r['times'] for k in ('completed', 'failed', 'canceled')):
+                continue
+            owner = (r.get('assigned') or {}).get('fleet') or (r.get('dispatch') or {}).get('fleet')
+            if owner != fleet or (r.get('dispatch') or {}).get('status') == 'lost':
+                continue
+            if not r.get('created') or r['created'] >= epoch or r.get('state_at', 0) >= epoch:
+                continue
+            r['dispatch'] = dict(r.get('dispatch') or {}, status='lost')
+            r['lost_reason'] = f'lost: {fleet} adapter restarted and dropped its queue - submit it again'
+            self.event(r, 'canceled', f'{fleet} adapter restarted and dropped this task - closed (submit it again)')
             self.dirty = True
 
     def on_heartbeat(self, msg):
@@ -641,6 +801,8 @@ class RmfFlow:
                     self.vdatrace_cmd(cmd)
             except Exception as e:  # never let a bad command kill the bridge
                 emit({'kind': 'ack', 'id': cmd.get('id'), 'ok': False, 'error': str(e)})
+        if self.goal_waits:
+            self.send_waiting_goals()
         t = time.monotonic()
         for b in list(self.batches):
             while b['i'] < len(b['msgs']) and t >= b['publish_at'] + b['i'] * PACE_S:
@@ -772,12 +934,16 @@ class RmfFlow:
             self.pub(f'/{robot}/initialpose', PoseWithCovarianceStamped).publish(msg)
             text = f'initial pose sent: ({x:.2f}, {y:.2f}, {math.degrees(yaw):.0f} deg)'
         elif cmd['cmd'] == 'goal':
-            msg = PoseStamped()
-            msg.header.frame_id, msg.header.stamp = 'map', stamp
-            msg.pose.position.x, msg.pose.position.y = x, y
-            msg.pose.orientation.z, msg.pose.orientation.w = q[2], q[3]
-            self.pub(f'/{robot}/goal_pose', PoseStamped).publish(msg)
-            text = f'Nav2 goal sent: ({x:.2f}, {y:.2f}, {math.degrees(yaw):.0f} deg)'
+            goal = NavigateToPose.Goal()
+            goal.pose.header.frame_id, goal.pose.header.stamp = 'map', stamp
+            goal.pose.pose.position.x, goal.pose.pose.position.y = x, y
+            goal.pose.pose.orientation.z, goal.pose.pose.orientation.w = q[2], q[3]
+            if robot not in self.nav_clients:
+                self.nav_clients[robot] = ActionClient(self.node, NavigateToPose, f'/{robot}/navigate_to_pose')
+            self.goal_waits.append({'robot': robot, 'goal': goal, 'id': cmd.get('id'), 'until': time.monotonic() + GOAL_WAIT_S,
+                                    'text': f'({x:.2f}, {y:.2f}, {math.degrees(yaw):.0f} deg)'})
+            self.send_waiting_goals()
+            return  # acknowledged when Nav2 accepts / rejects it (send_waiting_goals)
         else:
             client = self.cancel_clients.get(robot)
             if client is None:
@@ -787,6 +953,30 @@ class RmfFlow:
             client.call_async(CancelGoal.Request())  # zero goal id + zero stamp = cancel all goals
             text = 'cancel of all Nav2 goals sent'
         emit({'kind': 'ack', 'id': cmd.get('id'), 'ok': True, 'text': f'{robot}: {text}'})
+
+    def send_waiting_goals(self):
+        now = time.monotonic()
+        for w in list(self.goal_waits):
+            client = self.nav_clients[w['robot']]
+            if client.server_is_ready():
+                self.goal_waits.remove(w)
+                fut = client.send_goal_async(w['goal'])
+                fut.add_done_callback(lambda f, w=w: self.goal_answer(f, w))
+            elif now > w['until']:
+                self.goal_waits.remove(w)
+                emit({'kind': 'ack', 'id': w['id'], 'ok': False,
+                      'error': f"{w['robot']}: Nav2 navigate_to_pose is not available (stack down or not reachable)"})
+
+    def goal_answer(self, fut, w):
+        try:
+            handle = fut.result()
+        except Exception as e:
+            emit({'kind': 'ack', 'id': w['id'], 'ok': False, 'error': f"{w['robot']}: Nav2 goal failed: {e}"})
+            return
+        if handle is not None and handle.accepted:
+            emit({'kind': 'ack', 'id': w['id'], 'ok': True, 'text': f"{w['robot']}: Nav2 goal accepted {w['text']}"})
+        else:
+            emit({'kind': 'ack', 'id': w['id'], 'ok': False, 'error': f"{w['robot']}: Nav2 rejected the goal {w['text']}"})
 
     # ---- payload jack (limo2): manual jog / re-zero + full sequences, via ~/esp32_jack/jack_server.py
     def jack_cmd(self, cmd):
@@ -802,7 +992,8 @@ class RmfFlow:
             self.pub(f'/{robot}/jack_jog', String).publish(String(data=action[4:]))
             emit({'kind': 'ack', 'id': cmd.get('id'), 'ok': True, 'text': f'{robot}: jog {action[4:]}'})
             return
-        srv = {'up': 'jack_up', 'down': 'jack_down', 'mark_down': 'jack_mark_down', 'mark_up': 'jack_mark_up'}[action]
+        srv = {'up': 'jack_up', 'down': 'jack_down', 'mark_down': 'jack_mark_down', 'mark_up': 'jack_mark_up',
+               'home': 'jack_home'}[action]
         key = f'/{robot}/{srv}'
         client = self.jack_clients.get(key)
         if client is None:
@@ -850,6 +1041,63 @@ class RmfFlow:
             return True
         return False
 
+    def estop_load(self):
+        try:
+            data = json.loads(self.estop_file.read_text())
+            self.estopped = {r: dict(fleet=e.get('fleet'), task_id=e.get('task_id'), token=e.get('token'), at=e.get('at', now_ms()))
+                             for r, e in data.items() if r in ROBOTS}
+        except (OSError, ValueError, AttributeError):
+            self.estopped = {}
+
+    def estop_save(self):
+        try:
+            self.estop_file.parent.mkdir(parents=True, exist_ok=True)
+            tmp = self.estop_file.with_suffix('.tmp')
+            tmp.write_text(json.dumps(self.estopped, indent=1))
+            tmp.replace(self.estop_file)
+        except OSError as e:
+            self.estop_errors.append(f'could not save E-STOP state: {e}')
+
+    def prune_replayed(self):
+        """Once, 10 s after start: the latched /task_api_requests and /task_state_update replay OLD tasks (often in an
+        old, non-final state) to a restarted bridge. Drop every record known only from that replay - no fresh task
+        state since start and not the task a robot is running now - so old tasks do not show as active again."""
+        if self.replay_pruned or now_ms() - self.started < 10_000:
+            return
+        self.replay_pruned = True
+        running = {st.get('task_id') for v in self.fleets.values() for st in (v.get('robots') or {}).values() if isinstance(st, dict)}
+        cut = self.started + 3000
+        for key, r in list(self.tasks.items()):
+            if r['created'] < cut and r.get('state_at', 0) < cut and r.get('task_id') not in running:
+                self.tasks.pop(key)
+                if r.get('task_id'):
+                    self.by_task_id.pop(r['task_id'], None)
+        self.dirty = True
+
+    def estop_tick(self):
+        """Every E-STOPPED robot keeps RMF commission off: re-sent every 15 s while its fleet adapter is up (a restarted
+        adapter starts commissioned), and once after a bridge restart also cancels its Nav2 goals."""
+        self.prune_replayed()
+        payloads, t = [], time.monotonic()
+        for r, e in self.estopped.items():
+            fleet, _ = self.robot_fleet(r)
+            if not fleet or t - self.estop_asserted.get(r, -1e9) < 15.0:
+                continue
+            if r not in self.estop_asserted:
+                self.nav2_cancel(r)
+            self.estop_asserted[r] = t
+            e['fleet'] = fleet
+            payloads.append(('commission', r, {'type': 'robot_commission_request', 'robot': r, 'fleet': fleet,
+                                               'commission': {'dispatch_tasks': False, 'direct_tasks': False, 'idle_behavior': False},
+                                               'pending_dispatch_tasks_policy': 'complete'}))
+        if payloads:
+            self.control_publish(payloads)
+
+    def task_closed(self, task_id):
+        """True when the dashboard saw this task cancelled (or asked to cancel it), completed or failed."""
+        r = self.tasks.get(self.by_task_id.get(task_id))
+        return bool(r) and any(k in r['times'] for k in ('cancel_requested', 'canceled', 'completed', 'failed'))
+
     def estop_cmd(self, cmd):
         robots = [r for r in cmd.get('robots') or ROBOTS if r in ROBOTS]
         payloads, report = [], []
@@ -869,21 +1117,30 @@ class RmfFlow:
                 nav = self.nav2_cancel(r)
                 if fleet or nav:
                     self.estopped[r] = dict(fleet=fleet, task_id=task_id, token=None, at=now_ms())
+                    self.estop_asserted[r] = time.monotonic()
                     report.append(f"{r}: {'task ' + task_id + ' interrupted, ' if task_id else ''}{'RMF commission off, ' if fleet else ''}{'Nav2 goals cancelled' if nav else 'Nav2 not reachable'}")
                 else:
                     report.append(f'{r}: not running')
             else:
                 e = self.estopped.pop(r, None)
+                self.estop_asserted.pop(r, None)
                 if e is None:
                     continue
-                if e['task_id'] and e['token']:
+                # 2026-11-28: never resume a task that was cancelled meanwhile (a release used to resume it, and the
+                # robot drove on to a cancelled destination); cancel it once more instead so it cannot come back.
+                closed = bool(e['task_id']) and self.task_closed(e['task_id'])
+                if e['task_id'] and closed:
+                    payloads.append(('cancel', r, {'type': 'cancel_task_request', 'task_id': e['task_id']}))
+                elif e['task_id'] and e['token']:
                     payloads.append(('resume', r, {'type': 'resume_task_request', 'for_task': e['task_id'], 'for_tokens': [e['token']], 'labels': ['dashboard E-STOP released']}))
                 if e['fleet']:
                     payloads.append(('commission', r, {'type': 'robot_commission_request', 'robot': r, 'fleet': e['fleet'],
                                                        'commission': {'dispatch_tasks': True, 'direct_tasks': True, 'idle_behavior': True}}))
-                report.append(f"{r}: released{' (task ' + e['task_id'] + ' resumed)' if e['task_id'] and e['token'] else ''}")
+                report.append(f"{r}: released" + (f" (task {e['task_id']} was cancelled - not resumed)" if closed else
+                                                  f" (task {e['task_id']} resumed)" if e['task_id'] and e['token'] else ''))
         if payloads:
             self.control_publish(payloads)
+        self.estop_save()
         self.dirty = True
         emit({'kind': 'ack', 'id': cmd.get('id'), 'ok': True, 'text': '; '.join(report) or 'nothing to do'})
 

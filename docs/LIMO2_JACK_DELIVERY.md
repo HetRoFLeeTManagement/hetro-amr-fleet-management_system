@@ -319,6 +319,17 @@ No quantity and no handler: the operator says **what** to move; RMF and the flee
 | `server/control-server.mjs` | validates deliveries (2 different nodes, item type); FMS adapters **limo1** and **limo2** replace the old combined limo adapter (Fleet control → Start RMF) |
 | `server/fleet_bridge.py` | `make_delivery()` builds the RMF request; delivery places parsed from requests, responses and bid notices |
 
+### 2026-12-01: delivery phases, Home, all comm modes
+* **Phases on the task and robot cards** — `fleet_bridge.py delivery_stage()` reads the RMF task state
+  (`Dispense items` / `Ingest items` event status): *Going to pick-up P → Loading at P · jack UP → Carrying to D ·
+  jack UP → Unloading at D · jack DOWN → Delivered at D* (or *Load / Unload failed*). Each change is also a timeline
+  event. Label text: `src/core/delivery.ts`.
+* **Jack firmware v5.2** (limit switches): moves end on the switch; the panel has **Home jack** (`/limo2/jack_home`,
+  down to the bottom switch, saves 0) next to Re-zero.
+* **Comm modes:** Zenoh — everything. Zenoh select — limo2's allow-list (`Fleet_Zenoh.sh ZSELKEYS`) has
+  jack_up/down/state + jack_home/jog/mark_down/mark_up. VDA 5050 — deliveries and Raise / Lower work (actions
+  pick / drop via the bridge); Home / Re-zero are disabled there (not VDA actions).
+
 Run: `cd dashboard && npm run control` (port 8787) and `npm run dev` (http://localhost:5173).
 Known limitation: tasks finished while the control server was down/restarting can stay shown as "Dispatched"
 (RMF does not re-publish old task states).

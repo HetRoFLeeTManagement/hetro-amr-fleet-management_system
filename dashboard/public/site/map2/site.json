@@ -1,0 +1,19 @@
+{
+  "name": "MO map · Map 2 (temporary)",
+  "graph": "0.yaml",
+  "map": "momap_cleaned.yaml",
+  "chargers": {
+    "limo1": "charger_1",
+    "limo2": "charger_2",
+    "hiwonder1": "charger_3",
+    "hiwonder2": "charger_4",
+    "turtlebot1": "charger_5"
+  },
+  "viewRotationDeg": -19.0,
+  "viewClip": [
+    -4.75,
+    -0.45,
+    23.75,
+    12.65
+  ]
+}

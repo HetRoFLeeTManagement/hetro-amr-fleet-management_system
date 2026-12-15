@@ -4,6 +4,7 @@ import { routePoints, type Graph } from '../../core/graph';
 import { TaskStatus as T, TERMINAL_TASK, nodeLabel, type MapNode, type OccupancyGrid, type Point, type SiteMap } from '../../core/models';
 import { useFleet } from '../../state/fleetStore';
 import { useUi } from '../../state/uiStore';
+import { viewRotationDeg } from '../../core/view';
 
 const PRE_DISPATCH = new Set<string>([T.CREATED, T.QUEUED, T.ALLOCATING, T.BIDDING, T.AWARDED]);
 export const toPoints = (pts: Point[]) => pts.map(p => `${p.x},${p.y}`).join(' ');
@@ -12,7 +13,7 @@ const FREE = [255, 255, 255];
 const UNKNOWN = [238, 241, 245];
 const OCCUPIED = [148, 158, 172];
 
-function occupancyImage(grid: OccupancyGrid): string {
+function occupancyCanvas(grid: OccupancyGrid): HTMLCanvasElement {
   const canvas = document.createElement('canvas');
   canvas.width = grid.width;
   canvas.height = grid.height;
@@ -25,25 +26,41 @@ function occupancyImage(grid: OccupancyGrid): string {
     img.data[i * 4 + 3] = 255;
   }
   ctx.putImageData(img, 0, 0);
-  return canvas.toDataURL('image/png');
+  return canvas;
+}
+
+/** 2026-12-14 perf: the map image is rotated (view rotation) and cropped (site clip) ONCE here, so the browser no
+ *  longer re-rotates and re-clips the whole bitmap on every animation frame (Chrome sat at ~100% CPU). */
+function occupancyImage(grid: OccupancyGrid, clip?: { minX: number; minY: number; maxX: number; maxY: number }) {
+  const src = occupancyCanvas(grid);
+  const rot = (viewRotationDeg() * Math.PI) / 180;
+  const W = grid.width * grid.resolution;
+  const H = grid.height * grid.resolution;
+  let r = clip;
+  if (!r) {
+    const c = Math.cos(rot), s = Math.sin(rot);
+    const pts = [[grid.x0, grid.y0], [grid.x0 + W, grid.y0], [grid.x0, grid.y0 + H], [grid.x0 + W, grid.y0 + H]].map(([x, y]) => [c * x - s * y, s * x + c * y]);
+    r = { minX: Math.min(...pts.map(p => p[0])), minY: Math.min(...pts.map(p => p[1])), maxX: Math.max(...pts.map(p => p[0])), maxY: Math.max(...pts.map(p => p[1])) };
+  }
+  const px = grid.resolution / 2; // output: 2 px per map cell, stays sharp when zoomed in
+  const out = document.createElement('canvas');
+  out.width = Math.ceil((r.maxX - r.minX) / px);
+  out.height = Math.ceil((r.maxY - r.minY) / px);
+  const ctx = out.getContext('2d')!;
+  ctx.imageSmoothingEnabled = false;
+  ctx.setTransform(1 / px, 0, 0, 1 / px, -r.minX / px, -r.minY / px);
+  ctx.rotate(rot);
+  ctx.drawImage(src, grid.x0, grid.y0, W, H);
+  return { href: out.toDataURL('image/png'), x: r.minX, y: r.minY, w: out.width * px, h: out.height * px };
 }
 
 export const MapBase = memo(function MapBase({ map, graph }: { map: SiteMap; graph: Graph }) {
   const grid = map.occupancy;
-  const href = useMemo(() => (grid ? occupancyImage(grid) : null), [grid]);
+  const clip = map.clip;
+  const pic = useMemo(() => (grid ? occupancyImage(grid, clip) : null), [grid, clip]);
   return (
     <>
-      {grid && href && (
-        <image
-          className="occupancy"
-          href={href}
-          x={grid.x0}
-          y={grid.y0}
-          width={grid.width * grid.resolution}
-          height={grid.height * grid.resolution}
-          preserveAspectRatio="none"
-        />
-      )}
+      {grid && pic && <image className="occupancy" href={pic.href} x={pic.x} y={pic.y} width={pic.w} height={pic.h} preserveAspectRatio="none" />}
       <g className="layer-lanes">
         {map.edges.map(e => {
           const a = graph.nodes.get(e.from)!;

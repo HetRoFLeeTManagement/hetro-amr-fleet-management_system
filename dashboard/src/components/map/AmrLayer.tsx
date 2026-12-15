@@ -6,6 +6,7 @@ import { useAmr } from '../../state/hooks';
 import { interpolatedPose } from '../../state/motion';
 import { useUi } from '../../state/uiStore';
 import { toPoints } from './MapLayers';
+import { snapToGraph } from '../../core/snap';
 
 interface AmrEls {
   pose: SVGGElement | null;
@@ -43,6 +44,9 @@ const pathKey = (pts: PathPoint[]) => {
 };
 
 /** Drives every robot and path polyline at display rate from the interpolated pose buffer. */
+const EASE_MS = 150; // Graph view easing time constant
+const eased = new Map<string, { x: number; y: number; yaw: number; t: number }>();
+
 export function useAmrAnimation(registry: AmrRegistry, robotScale: RefObject<number>) {
   useEffect(() => {
     let raf = 0;
@@ -52,9 +56,22 @@ export function useAmrAnimation(registry: AmrRegistry, robotScale: RefObject<num
       const amrs = useFleet.getState().amrs;
       const k = robotScale.current ?? 1;
       for (const [id, el] of registry) {
-        const p = interpolatedPose(id, now);
+        const raw = interpolatedPose(id, now);
         const a = amrs[id];
-        if (!p || !a) continue;
+        if (!raw || !a) continue;
+        // Graph view: robot drawn on its lane / node (display only), eased so a switch to another lane glides
+        let p = raw;
+        if (useUi.getState().mapView === 'graph') {
+          const target = snapToGraph(raw, useFleet.getState().map);
+          const prev = eased.get(id);
+          if (!prev || now - prev.t > 1000) p = target;
+          else {
+            const k = 1 - Math.exp(-(now - prev.t) / EASE_MS);
+            const dyaw = Math.atan2(Math.sin(target.yaw - prev.yaw), Math.cos(target.yaw - prev.yaw));
+            p = { x: prev.x + (target.x - prev.x) * k, y: prev.y + (target.y - prev.y) * k, yaw: prev.yaw + dyaw * k };
+          }
+          eased.set(id, { ...p, t: now });
+        } else eased.delete(id);
         el.pose?.setAttribute('transform', `translate(${p.x.toFixed(3)} ${p.y.toFixed(3)}) scale(${k.toFixed(3)})`);
         el.body?.setAttribute('transform', `rotate(${(p.yaw * RAD2DEG).toFixed(1)})`);
         const path = a.path;
@@ -66,8 +83,11 @@ export function useAmrAnimation(registry: AmrRegistry, robotScale: RefObject<num
         }
       }
     };
+    // 2026-12-14 perf: telemetry arrives at 10 Hz; drawing at the display's 60 Hz repainted the whole map SVG every
+    // frame (software-rendered Chrome sat near 100% CPU and the dashboard lagged). 20 Hz is still smooth (interpolated).
+    const FRAME_MS = 16; // ~60 fps (was 20 fps: steppy on a 144+ Hz screen; uncapped it drew at the screen's ~165 Hz)
     const frame = (now: number) => {
-      draw(now);
+      if (now - lastDraw >= FRAME_MS) draw(now);
       raf = requestAnimationFrame(frame);
     };
     raf = requestAnimationFrame(frame);

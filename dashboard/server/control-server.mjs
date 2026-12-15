@@ -50,7 +50,10 @@ const VDA_ROOT = process.env.VDA_ROOT ?? path.join(ROS2_FLEET, 'src/vda5050_conn
 const VDA_SCRIPT = path.join(SCRIPTS, 'vda5050/Fleet_VDA.sh'); // code + dds/ stay in VDA_ROOT
 const BROKER = { host: '127.0.0.1', port: 1883 };
 const VDA_ENV = `source ${VDA_ROOT}/dds/env_localhost.sh >/dev/null && export PYTHONUNBUFFERED=1 RCUTILS_LOGGING_BUFFERED_STREAM=0`;
-const MODES = ['zenoh', 'vda'];
+// 'zenoh-select' (2026-11-29): Zenoh mode where each robot router only lets what Open-RMF needs over Wi-Fi (Fleet_Zenoh.sh
+// ZSELKEYS -> robot_zenoh.sh access-control allow-list); scan, costmaps, Nav2 internals, other robots' TF stay on the robot.
+// Everywhere else it behaves exactly like 'zenoh' (same launcher, ROS environment and laptop router).
+const MODES = ['zenoh', 'zenoh-select', 'vda'];
 const MODE_FILE = path.join(ROS2_FLEET, 'dashboard_data/comm_mode.json');
 function readMode() {
   try {
@@ -67,12 +70,37 @@ function writeMode(m) {
 }
 let mode = readMode(); // null until the operator chose one in the dashboard
 const rosEnv = () => (mode === 'vda' ? VDA_ENV : ZENOH_ENV);
-const fleetScript = () => (mode === 'vda' ? VDA_SCRIPT : FLEET_SCRIPT);
+// 2026-12-13 TEMPORARY "Map 2" (momap hall): site choice kept in dashboard_data/site.json. Map 2 = ~/ros2_fleet/map2_tmp
+// (RMF nav graph + limo1 config with charger_5) and Fleet_Zenoh_map2.sh (limo1 Nav2 on /workspace/map2_tmp). Only the
+// robots/adapters listed in SITE2_ROBOTS / SITE2_ADAPTERS are set up for Map 2; the rest are refused while it is selected.
+const SITES = ['map1', 'map2'];
+const SITE_FILE = path.join(ROS2_FLEET, 'dashboard_data/site.json');
+const MAP2_DIR = path.join(ROS2_FLEET, 'map2_tmp');
+const MAP2_SCRIPT = path.join(SCRIPTS, 'zenoh/Fleet_Zenoh_map2.sh');
+const MAP2_VDA_SCRIPT = path.join(SCRIPTS, 'vda5050/Fleet_VDA_map2.sh'); // VDA 5050 is map-agnostic (map coordinates, mapId L1)
+const SITE2_ROBOTS = ['limo1', 'limo2', 'hiwonder1', 'hiwonder2', 'turtlebot1']; 
+const SITE2_ADAPTERS = ['limo1', 'limo2', 'hiwonder', 'turtlebot'];
+function readSite() {
+  try {
+    const v = JSON.parse(fs.readFileSync(SITE_FILE, 'utf8')).site;
+    return SITES.includes(v) ? v : 'map1';
+  } catch {
+    return 'map1';
+  }
+}
+function writeSite(v) {
+  fs.mkdirSync(path.dirname(SITE_FILE), { recursive: true });
+  fs.writeFileSync(`${SITE_FILE}.tmp`, JSON.stringify({ site: v, at: new Date().toISOString() }, null, 2));
+  fs.renameSync(`${SITE_FILE}.tmp`, SITE_FILE);
+}
+let site = readSite();
+const fleetScript = () => (mode === 'vda' ? (site === 'map2' ? MAP2_VDA_SCRIPT : VDA_SCRIPT) : site === 'map2' ? MAP2_SCRIPT : FLEET_SCRIPT);
 // VDA mode, shared robots (limo2: other people's jack / AprilTag work on it): `Fleet_VDA.sh start|stop` would kill every
 // ROS / jack process on the robot, so these start step by step (bringup → nav → watchdog → payload → vda) and stop
 // with `stop-own` = only the process groups those steps started (VDA5050_FLEET_COMPLETE_GUIDE.md §10, §18.1).
 const VDA_STEP_ROBOTS = (process.env.VDA_STEP_ROBOTS ?? 'limo2').split(',').filter(Boolean);
-const VDA_STEPS = ['bringup', 'nav', 'watchdog', 'payload', 'vda'];
+// 2026-12-14: + shelf (limo2 shelf_ops: /limo2/shelf_pick|shelf_drop; robots without SHELF_OPS=1 just print OK)
+const VDA_STEPS = ['bringup', 'nav', 'watchdog', 'payload', 'shelf', 'vda'];
 const stepRobot = r => mode === 'vda' && VDA_STEP_ROBOTS.includes(r);
 // bash -c STEP_RUNNER <launcher> start|stop <whole robots a,b> <step robots c,d>. Whole robots go through the normal
 // `start|stop`, step robots one step after the other (a step only counts when it printed "RESULT: OK (<step>)"),
@@ -110,7 +138,7 @@ function readRobots() {
 }
 const ROBOTS = readRobots();
 // Start-up stages as each launcher reports them (robot_zenoh.sh: router first; robot_vda.sh: VDA 5050 node last).
-const STAGES_OF = { zenoh: ['clock', 'router', 'bringup', 'nav', 'watchdog'], vda: ['clock', 'bringup', 'nav', 'watchdog', 'vda'] };
+const STAGES_OF = { zenoh: ['clock', 'router', 'bringup', 'nav', 'watchdog'], 'zenoh-select': ['clock', 'router', 'bringup', 'nav', 'watchdog'], vda: ['clock', 'bringup', 'nav', 'watchdog', 'vda'] };
 const stagesNow = () => STAGES_OF[mode ?? 'zenoh'];
 
 const blankRobot = () => ({
@@ -232,13 +260,19 @@ function parseFleetLine(raw) {
     rs.detail = 'starting the jack server (payload)';
   } else if (/WARNING: payload server not up/.test(msg)) {
     rs.detail = 'jack server not up (deliveries need it) - see payload log';
+  } else if (/^\+\s+shelf_ops/.test(msg)) {
+    rs.detail = 'starting shelf_ops (shelf pick / drop)';
+  } else if (/WARNING: shelf_ops not up/.test(msg)) {
+    rs.detail = 'shelf_ops not up (deliveries will be held) - see shelf_ops log';
+  } else if (/WARNING: AprilTag node not loaded/.test(msg)) {
+    rs.detail = 'AprilTag pipeline not loaded yet (shelf pick needs it) - see bringup log';
   } else if (/^4\/4 VDA 5050/.test(msg)) {
     advance('vda', 'starting the VDA 5050 node (MQTT to the laptop broker)');
-  } else if ((s = msg.match(/^RESULT: OK \((bringup|nav|watchdog|payload)\)/))) {
+  } else if ((s = msg.match(/^RESULT: OK \((bringup|nav|watchdog|payload|shelf)\)/))) {
     // one step of a shared robot's step-by-step start (the last one, "vda", is the whole stack)
-    const st = s[1] === 'payload' ? 'watchdog' : s[1];
+    const st = s[1] === 'payload' || s[1] === 'shelf' ? 'watchdog' : s[1];
     if (S.includes(st)) rs.stages[st] = 'ok';
-    if (s[1] !== 'payload') rs.detail = `${s[1] === 'nav' ? 'Nav2' : s[1]} up`;
+    if (s[1] !== 'payload' && s[1] !== 'shelf') rs.detail = `${s[1] === 'nav' ? 'Nav2' : s[1]} up`;
   } else if (/^RESULT: OK/.test(msg)) {
     for (const st of S) if (rs.stages[st] === 'running' || rs.stages[st] === 'pending') rs.stages[st] = 'ok';
     rs.result = 'ok';
@@ -282,6 +316,7 @@ function runFleet(action, robots) {
     cwd: path.dirname(script),
     stdio: ['ignore', fd, fd],
     detached: true,
+    env: mode === 'zenoh-select' ? { ...process.env, ZENOH_SELECT: '1' } : process.env,
   });
   fs.closeSync(fd);
   if (whole.length) pushLog(`$ ${path.basename(script)} ${action} --robots ${whole.join(',')}   (log: ${logFile})`);
@@ -442,10 +477,15 @@ async function reach() {
 const adapter = (fleet, pkg, srcDir = `${fleet}_rmf_fleet`, graphDir = srcDir) => ({
   label: `${fleet} adapter`,
   kind: 'adapter',
-  cmd:
-    `cd ${ROS2_FLEET} && exec ros2 run ${pkg} fleet_adapter ` +
-    `-c ${ROS2_FLEET}/src/${srcDir}/config/${fleet}_fleet_config.yaml ` +
-    `-n ${ROS2_FLEET}/src/${graphDir}/nav_graph/0.yaml`,
+  // a getter: the config + graph follow the site chosen in the dashboard (Map 2 = ~/ros2_fleet/map2_tmp, temporary)
+  get cmd() {
+    const map2 = site === 'map2';
+    return (
+      `cd ${ROS2_FLEET} && exec ros2 run ${pkg} fleet_adapter ` +
+      `-c ${map2 ? `${MAP2_DIR}/config` : `${ROS2_FLEET}/src/${srcDir}/config`}/${fleet}_fleet_config.yaml ` +
+      `-n ${map2 ? MAP2_DIR : `${ROS2_FLEET}/src/${graphDir}`}/nav_graph/0.yaml`
+    );
+  },
   match: new RegExp(`/${fleet}_fleet_config\\.yaml`),
 });
 
@@ -571,6 +611,7 @@ function stopPids(pids, graceMs = 8000) {
 }
 
 const sleep = ms => new Promise(r => setTimeout(r, ms));
+let routerRestarting = false; // POST /api/laptop/router/restart in progress
 
 /**
  * RMF only bids robots whose fleet adapter runs. When robots come up while RMF is already running, start the
@@ -621,6 +662,10 @@ async function fmsAction(action, names) {
       if (mode === 'vda') await ensureVdaBridge();
       const order = Object.keys(FMS).filter(n => names.includes(n));
       const wantsAdapter = order.some(n => FMS[n].kind === 'adapter');
+      if (site === 'map2') {
+        const bad = order.filter(n => FMS[n].kind === 'adapter' && !SITE2_ADAPTERS.includes(n));
+        if (bad.length) throw httpError(409, `Map 2 is set up for the ${SITE2_ADAPTERS.join(', ')} adapter only (not ${bad.join(', ')})`);
+      }
       for (const n of order) {
         if (FMS[n].kind === 'adapter' && !findPids(FMS.schedule.match).length)
           throw httpError(409, 'start the traffic schedule before the fleet adapters');
@@ -660,6 +705,8 @@ let cmdSeq = 0;
 
 function startBridge() {
   if (!mode) return; // nothing to listen to until the operator chose Zenoh or VDA 5050
+  if (mode !== 'vda' && !state.laptopRouter) return; // wait for the laptop Zenoh router
+  if (bridge && bridge.exitCode === null) return; // avoid duplicate bridges during router polling
   const child = spawn('bash', ['-c', `${rosEnv()} && exec python3 -u ${BRIDGE_PY}`], { stdio: ['pipe', 'pipe', 'pipe'] });
   bridge = child;
   let buf = '';
@@ -698,8 +745,11 @@ function startBridge() {
   child.on('exit', code => {
     telemetry = { ...telemetry, bridge: 'down' };
     sendEvent('telemetry', telemetry);
-    if (bridge === child) setTimeout(startBridge, 3000); // keep it alive
-    console.error(`[bridge] exited (${code}), restarting in 3 s`);
+    if (bridge === child) {
+      bridge = null;
+      if (mode === 'vda' || state.laptopRouter) setTimeout(startBridge, 3000); // retry only while its transport is available
+    }
+    console.error(`[bridge] exited (${code})`);
   });
 }
 const stopBridge = () => {
@@ -767,7 +817,7 @@ function vdaMapping() {
       { id: 'odom', mqtt: `${q}/visualization`, json: ['velocity'], ros: `/${r}/odom`, type: 'nav_msgs/msg/Odometry (twist only)', note: 'speed / moving / online in the dashboard' },
       { id: 'battery', mqtt: `${q}/state`, json: ['batteryState'], ros: c.battery?.topic, type: battType, note: `volts from batteryCharge % (${c.battery?.empty_v}–${c.battery?.full_v} V) if no batteryVoltage` },
       ...(jack ? [{ id: 'jack', mqtt: `${q}/state`, json: ['loads', 'information'], ros: `/${r}/jack_state`, type: 'std_msgs/msg/String (latched)', note: 'jack state for delivery tasks' }] : []),
-      { id: 'result', mqtt: `${q}/state`, json: ['orderId', 'lastNodeId', 'nodeStates', 'edgeStates', 'actionStates', 'errors'], ros: `/${r}/navigate_to_pose (result, feedback)${jack ? `, /${r}/jack_up|jack_down (response)` : ''}`, type: 'nav2_msgs/action/NavigateToPose', note: 'the talker decides SUCCEEDED / ABORTED / CANCELED from these fields' },
+      { id: 'result', mqtt: `${q}/state`, json: ['orderId', 'lastNodeId', 'nodeStates', 'edgeStates', 'actionStates', 'errors'], ros: `/${r}/navigate_to_pose (result, feedback)${jack ? `, /${r}/jack_up|jack_down (response; on the robot pick/drop run /${r}/shelf_pick | shelf_drop since 2026-12-14)` : ''}`, type: 'nav2_msgs/action/NavigateToPose', note: 'the talker decides SUCCEEDED / ABORTED / CANCELED from these fields' },
       { id: 'connection', mqtt: `${q}/connection`, json: ['connectionState'], ros: states, type: 'std_msgs/msg/String (JSON, 1 Hz)', note: 'online / offline of the robot link (Last Will = CONNECTIONBROKEN)' },
     ];
     const out = [
@@ -775,7 +825,7 @@ function vdaMapping() {
       { id: 'cancelOrder', ros: `/${r}/navigate_to_pose (cancel)`, type: 'action_msgs/srv/CancelGoal', mqtt: `${q}/instantActions`, json: ['actions'], note: 'cancelOrder (also before every new order while one runs)' },
       { id: 'initPosition', ros: `/${r}/initialpose`, type: 'geometry_msgs/msg/PoseWithCovarianceStamped', mqtt: `${q}/instantActions`, json: ['actions'], note: 'initPosition (dashboard "Set pose")' },
       { id: 'goal_pose', ros: `/${r}/goal_pose`, type: 'geometry_msgs/msg/PoseStamped', mqtt: `${q}/order`, json: ['orderId', 'nodes', 'edges'], note: 'dashboard "Nav goal": sent as a navigate_to_pose goal → order' },
-      ...(jack ? [{ id: 'jack', ros: `/${r}/jack_up | /${r}/jack_down`, type: 'std_srvs/srv/Trigger', mqtt: `${q}/order`, json: ['orderId', 'nodes'], note: 'one-node order with a pick / drop action' }] : []),
+      ...(jack ? [{ id: 'jack', ros: `/${r}/jack_up | /${r}/jack_down`, type: 'std_srvs/srv/Trigger', mqtt: `${q}/order`, json: ['orderId', 'nodes'], note: 'one-node order with a pick / drop action; the robot runs it as /' + r + '/shelf_pick | shelf_drop (dock + jack)' }] : []),
       { id: 'heartbeat', ros: `${hb} (frame_id ${c.fleet})`, type: 'std_msgs/msg/Header', mqtt: `fms/v1/heartbeat/${c.fleet}`, json: ['fleet', 'seq', 'timestamp'], note: 'keeps rmf_watchdog.py on the robot released (2 Hz)' },
       { id: 'stateRequest', ros: '(bridge start-up)', type: '—', mqtt: `${q}/instantActions`, json: ['actions'], note: 'stateRequest: robot sends its full state now' },
     ];
@@ -865,7 +915,10 @@ function vdaLink() {
 }
 
 // The docks = AMCL initial poses of the robot stacks (map frame, FLEET_KNOWLEDGE_BASE.md / VDA guide §4).
-const DOCKS = { limo1: [0, 2.9, 180], limo2: [0, 3.75, 180], hiwonder1: [0, 4.6, 180], hiwonder2: [0, 5.4, -90], turtlebot1: [0, 6.25, 180] };
+const DOCKS_MAP1 = { limo1: [0, 2.9, 180], limo2: [0, 3.75, 180], hiwonder1: [0, 4.6, 180], hiwonder2: [0, 5.4, -90], turtlebot1: [0, 6.25, 180] };
+// Map 2 (temporary momap): docks charger_1..5 (limo1 dock 1 = map origin, parked facing -114 deg; the others assumed
+// parked the same way, = the AMCL initial poses in each robot's map2_tmp copy)
+const DOCKS_MAP2 = { limo1: [0, -0.2, -114], limo2: [-0.6016, 0.0244, -114], hiwonder1: [-1.1583, 0.2069, -109], hiwonder2: [-1.7442, 0.3927, -19.5], turtlebot1: [-2.3035, 0.6104, -114] };
 const DOCK_XY_M = 0.3;
 const DOCK_YAW_DEG = 30;
 const ACTIVE_TASK = new Set(['queued', 'standby', 'underway', 'delayed', 'blocked']);
@@ -877,13 +930,21 @@ let modeError = null; // last failed switch (shown once in the dashboard)
  * stack in the other mode, and each stack starts AMCL at the robot's dock pose - so every robot that is up must
  * stand on its dock facing its initial heading, idle, with no RMF task left.
  */
+// 2026-12-01: only things in progress HARD-block a mode switch. Everything about where the robots are (incl. "cannot
+// see it" after a laptop restart, when the bridge is down) is a WARNING: the operator confirms in the dialog that every
+// AMR is parked at its own dock (POST /api/mode {confirmParked: true}).
 function switchBlockers() {
   const out = [];
   if (state.job && !state.job.endedAt) out.push(`the robot "${state.job.action}" job is still running`);
   if (fmsBusy) out.push('an RMF start/stop is in progress');
   const active = (rmf.tasks ?? []).filter(t => ACTIVE_TASK.has(t.state?.status));
   if (active.length) out.push(`${active.length} RMF task${active.length === 1 ? ' is' : 's are'} still active (${active.slice(0, 4).map(t => t.task_id ?? t.key).join(', ')}) - let them finish or cancel them`);
-  if (Object.keys(rmf.estop ?? {}).length) out.push(`release the E-STOP first (${Object.keys(rmf.estop).join(', ')})`);
+  return out;
+}
+
+function switchWarnings() {
+  const out = [];
+  if (Object.keys(rmf.estop ?? {}).length) out.push(`E-STOP engaged on ${Object.keys(rmf.estop).join(', ')} (it stays engaged after the switch)`);
   const bridgeUp = telemetry.bridge === 'up';
   for (const r of ROBOTS) {
     const t = telemetry.robots?.[r];
@@ -893,7 +954,7 @@ function switchBlockers() {
       else if (!bridgeUp && mode) out.push(`${r}: dashboard bridge is not up - cannot check where it is`);
       continue;
     }
-    const d = DOCKS[r];
+    const d = (site === 'map2' ? DOCKS_MAP2 : DOCKS_MAP1)[r];
     const p = t.pose;
     if (!d) continue;
     if (!p) {
@@ -940,7 +1001,7 @@ async function switchMode(to) {
       // 2) the robot stacks of the old mode, with the old launcher (robots stand on their docks: checked before)
       const up = robotsUp();
       if (up.length) {
-        step(`stopping the ${from === 'vda' ? 'VDA 5050' : 'Zenoh'} robot stacks (${up.join(', ')})`);
+        step(`stopping the ${from === 'vda' ? 'VDA 5050' : from === 'zenoh-select' ? 'Zenoh select' : 'Zenoh'} robot stacks (${up.join(', ')})`);
         await waitJob(runFleet('stop', up), 180_000);
         const left = up.filter(r => (state.robots[r]?.status?.processes ?? 0) > 0);
         if (left.length) throw new Error(`could not stop the stack on ${left.join(', ')} - see the launcher log`);
@@ -1025,8 +1086,8 @@ function checkTasks(list) {
 // (robot_zenoh.sh writes <workspace>/zenoh_logs/{router,hw,nav,watchdog}.log) over SSH with tail -F.
 
 const ROBOT_LOGS = { router: 'Zenoh router', hw: 'Bringup (drivers)', nav: 'Navigation (Nav2)', watchdog: 'RMF watchdog' };
-// robot_vda.sh writes <workspace>/vda_logs/{hw,nav,watchdog,payload,vda5050}.log
-const ROBOT_LOGS_VDA = { vda5050: 'VDA 5050 node', hw: 'Bringup (drivers)', nav: 'Navigation (Nav2)', watchdog: 'RMF watchdog', payload: 'Payload (jack) server' };
+// robot_vda.sh writes <workspace>/vda_logs/{hw,nav,watchdog,payload,shelf_ops,vda5050,buzzer}.log
+const ROBOT_LOGS_VDA = { vda5050: 'VDA 5050 node', hw: 'Bringup (drivers)', nav: 'Navigation (Nav2)', watchdog: 'RMF watchdog', payload: 'Payload (jack) server', shelf_ops: 'Shelf pick/drop (limo2)', buzzer: 'Obstacle buzzer' };
 const robotLogs = () => (mode === 'vda' ? ROBOT_LOGS_VDA : ROBOT_LOGS);
 const robotLogDir = () => (mode === 'vda' ? 'vda_logs' : 'zenoh_logs');
 const USER_OF = readAssoc('USER');
@@ -1370,7 +1431,9 @@ const snapshot = () => ({
   mode,
   modeSwitch,
   modeError,
+  site,
   modeBlockers: mode && !modeSwitch ? switchBlockers() : [],
+  modeWarnings: mode && !modeSwitch ? switchWarnings() : [],
   vda: mode === 'vda' ? vdaLink() : null,
   stepRobots: mode === 'vda' ? VDA_STEP_ROBOTS : [],
   at: Date.now(),
@@ -1387,7 +1450,10 @@ function broadcast() {
     for (const res of clients) res.write(data);
   }, 100);
 }
-setInterval(() => checkLaptopRouter().then(broadcast), 5000);
+setInterval(() => checkLaptopRouter().then(up => {
+  if (up || mode === 'vda') startBridge();
+  broadcast();
+}), 5000);
 setInterval(broadcast, 2000); // FMS process state + adapter logs change on their own
 
 function httpError(status, message) {
@@ -1442,18 +1508,51 @@ const server = http.createServer(async (req, res) => {
 
     switch (route) {
       case 'POST /api/mode': {
-        const to = String((await body(req)).mode ?? '');
-        if (!MODES.includes(to)) throw httpError(400, 'mode must be "zenoh" or "vda"');
+        const mb = await body(req);
+        const to = String(mb.mode ?? '');
+        if (!MODES.includes(to)) throw httpError(400, 'mode must be "zenoh", "zenoh-select" or "vda"');
         if (modeSwitch) throw httpError(409, `already switching to ${modeSwitch.to}`);
         if (to === mode) return send(200, { mode, text: 'already in this mode' });
         if (to === 'vda' && !fs.existsSync(VDA_SCRIPT)) throw httpError(400, `VDA 5050 launcher not found: ${VDA_SCRIPT}`);
         if (mode) {
           const why = switchBlockers();
           if (why.length) throw httpError(409, `Cannot switch yet: ${why.join('; ')}`);
+          if (mb.confirmParked !== true)
+            throw httpError(409, 'Confirm that every AMR is parked at its own dock (confirmParked) before switching');
         }
         const text = mode ? `Switching to ${to === 'vda' ? 'VDA 5050' : 'Zenoh'} mode…` : `${to === 'vda' ? 'VDA 5050' : 'Zenoh'} mode selected`;
         switchMode(to); // runs in the background; progress in the state stream (modeSwitch)
         return send(202, { mode: to, text });
+      }
+      case 'POST /api/laptop/router/restart': {
+        // 2026-12-01: restart the laptop hub (robust_zenohd.sh + rmw_zenohd) and reconnect the dashboard bridge.
+        // Robots keep their own routers and re-link by themselves; their watchdogs may halt them for a few seconds.
+        if (mode === 'vda') throw httpError(409, 'VDA 5050 mode uses the MQTT broker, not the Zenoh router');
+        if (state.job && !state.job.endedAt) throw httpError(409, `the robot "${state.job.action}" job is still running`);
+        if (routerRestarting) throw httpError(409, 'the laptop router is already restarting');
+        // 2026-12-01: restarting the hub while robot routers are linked makes them ALL reconnect at once and re-send every
+        // declaration; that burst jammed the new hub (all 4 robots "Unable to push ... Closing transport"). Only allowed
+        // with no robot stack running: stop the robots, restart the router, then start the robots one by one.
+        const linked = robotsUp();
+        if (linked.length) throw httpError(409, `stop the robot stacks first (${linked.join(', ')}) - restarting the hub while robots are linked jams it; then start the robots one by one`);
+        routerRestarting = true;
+        try {
+          const sup = findPids(/robust_zenohd\.sh/);
+          if (sup.length) await stopPids(sup, 3000);
+          const zd = findPids(/(^|\/)rmw_zenohd( |$)/);
+          if (zd.length) await stopPids(zd, 5000);
+          const script = path.join(SCRIPTS, 'zenoh/robust_zenohd.sh');
+          spawn('setsid', [script], { stdio: 'ignore', detached: true, cwd: path.dirname(script) }).unref();
+          let up = false;
+          for (let i = 0; i < 30 && !up; i++) { await sleep(500); up = await checkLaptopRouter(); }
+          if (!up) throw httpError(500, 'laptop router did not come back within 15 s - see ~/robust_zenohd.log');
+          restartBridge();
+          reachCache = null;
+          broadcast();
+          return send(200, { text: `Laptop router restarted (stopped ${sup.length + zd.length} process${sup.length + zd.length === 1 ? '' : 'es'}); dashboard bridge reconnecting` });
+        } finally {
+          routerRestarting = false;
+        }
       }
       case 'POST /api/vda/bridge': {
         // VDA mode: start the laptop's VDA 5050 bridge (talker + listener) if it is not running
@@ -1571,7 +1670,7 @@ const server = http.createServer(async (req, res) => {
         const robot = String(b.robot ?? '');
         const action = String(b.action ?? '');
         if (!['limo2'].includes(robot)) throw httpError(400, 'robot has no jack');
-        if (!['jog_up', 'jog_down', 'jog_stop', 'up', 'down', 'mark_down', 'mark_up'].includes(action)) throw httpError(400, 'bad jack action');
+        if (!['jog_up', 'jog_down', 'jog_stop', 'up', 'down', 'mark_down', 'mark_up', 'home'].includes(action)) throw httpError(400, 'bad jack action');
         // full sequences can take ~7 s (settle wait + 3.5 s move): give the bridge time to answer
         const ack = await bridgeCommand({ cmd: 'jack', robot, action }, ['up', 'down'].includes(action) ? 15000 : 5000);
         return send(200, { text: ack.text });
@@ -1598,12 +1697,30 @@ const server = http.createServer(async (req, res) => {
         const b = await body(req);
         const action = url.pathname.split('/').pop();
         const robots = pickRobots(b.robots);
+        if (action === 'start' && site === 'map2') {
+          const bad = robots.filter(r => !SITE2_ROBOTS.includes(r));
+          if (bad.length) throw httpError(409, `Map 2 is set up for ${SITE2_ROBOTS.join(', ')} only (not ${bad.join(', ')})`);
+        }
         // VDA mode: the robots' data reaches the dashboard only through the laptop's VDA 5050 bridge
         if (action === 'start' && mode === 'vda') await ensureVdaBridge();
         const job = runFleet(action, robots);
         // stopping robots also stops the adapters of fleets left without an online robot
         const adapters = action === 'stop' ? stopAdaptersFor(robots) : [];
         return send(202, { job, adapters });
+      }
+      case 'POST /api/site': {
+        const b = await body(req);
+        const to = String(b.site ?? '');
+        if (!SITES.includes(to)) throw httpError(400, 'unknown site');
+        if (to !== site) {
+          const fms = Object.keys(FMS).filter(n => findPids(FMS[n].match).length);
+          if (fms.length) throw httpError(409, `stop Open-RMF first (running: ${fms.join(', ')}) - the adapters load the nav graph at start`);
+          if (state.job && !state.job.endedAt) throw httpError(409, 'a robot start/stop is in progress');
+          site = to;
+          writeSite(site);
+          broadcast();
+        }
+        return send(200, { site });
       }
       case 'POST /api/fms/start':
       case 'POST /api/fms/stop': {
@@ -1627,8 +1744,18 @@ const server = http.createServer(async (req, res) => {
 server.listen(PORT, HOST, () => {
   console.log(`control server on http://${HOST}:${PORT}  robots: ${ROBOTS.join(', ')}  mode: ${mode ?? 'not chosen yet'}  launcher: ${fleetScript()}`);
   console.log(`logs: ${LOG_DIR}${ALLOW_LAN ? '  (LAN control ENABLED)' : ''}`);
-  checkLaptopRouter();
-  startBridge();
+  checkLaptopRouter().then(up => {
+    if (up || mode === 'vda') startBridge();
+  });
   if (mode === 'vda') ensureVdaBridge();
   recStart();
+  // 2026-12-13: after a restart of this server the System panel knew nothing about stacks that were already running
+  // ("Unknown · status not checked yet"): read them once with the launcher's read-only `status`.
+  setTimeout(() => {
+    try {
+      if (mode && !(state.job && !state.job.endedAt)) runFleet('status', ROBOTS);
+    } catch (e) {
+      console.log(`[startup] status check skipped: ${e.message}`);
+    }
+  }, 5000);
 });

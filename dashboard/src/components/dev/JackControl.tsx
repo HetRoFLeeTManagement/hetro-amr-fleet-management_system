@@ -1,4 +1,4 @@
-import { ArrowDown, ArrowUp, ChevronsDown, ChevronsUp, CircleCheck, RotateCcw, X } from 'lucide-react';
+import { ArrowDown, ArrowUp, ChevronsDown, ChevronsUp, CircleCheck, Home, RotateCcw, X } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import type { EventLevel } from '../../core/models';
 import { fleetSink } from '../../state/fleetStore';
@@ -93,6 +93,27 @@ export function JackControl({ robot, compact = false }: { robot: string; compact
   const st = STATE_TEXT[state] ?? NO_SERVER;
   const online = state !== 'NO_SERVER' && state !== 'OFFLINE';
   const moving = state === 'MOVING_UP' || state === 'MOVING_DOWN';
+  // VDA 5050 mode: the laptop bridge carries only pick / drop (= full UP / DOWN); jog, mark and home are not
+  // part of VDA 5050, so those need Zenoh mode (or ~/esp32_jack/jack_rezero.py on limo2).
+  const vda = useSystem(s => s.snap?.mode ?? null) === 'vda';
+  const VDA_ONLY = 'Not available in VDA 5050 mode (only pick / drop cross MQTT) - switch to a Zenoh mode';
+  const home = async () => {
+    const ok = await confirm({
+      title: `Home the ${robot} jack?`,
+      confirmLabel: 'Home - drive to bottom switch',
+      danger: true,
+      body: (
+        <p>
+          Drives the jack DOWN until the bottom limit switch (firmware v5.2, cap 8 s) and saves state 0. Take any load off first; {robot} must be standing
+          still and nothing may be under the plate.
+        </p>
+      ),
+    });
+    if (!ok) return;
+    setBusy(true);
+    await jack(robot, 'home');
+    setBusy(false);
+  };
 
   const full = async (dir: 'up' | 'down') => {
     const ok = await confirm({
@@ -101,7 +122,7 @@ export function JackControl({ robot, compact = false }: { robot: string; compact
       danger: true,
       body: (
         <p>
-          Runs the complete {dir === 'up' ? 'UP (CW 3.5 s)' : 'DOWN (CCW 3.3 s)'} sequence and saves the new state. Only allowed from state{' '}
+          Runs the complete {dir === 'up' ? 'UP sequence (stops on the top limit switch, cap 5.5 s)' : 'DOWN sequence (stops on the bottom limit switch, cap 4.7 s)'} and saves the new state. Only allowed from state{' '}
           {dir === 'up' ? '0' : '1'}; {robot} must be standing still{dir === 'down' ? ' and nothing must be pinched under the plate' : ''}.
         </p>
       ),
@@ -157,6 +178,7 @@ export function JackControl({ robot, compact = false }: { robot: string; compact
         <span>{st.hint}</span>
       </div>
 
+      {vda && <p className="hint">VDA 5050 mode: deliveries and Raise / Lower work (VDA actions pick / drop); Home and Re-zero need a Zenoh mode.</p>}
       {!rezero ? (
         <div className="jack-actions">
           {state === '1' && (
@@ -169,7 +191,12 @@ export function JackControl({ robot, compact = false }: { robot: string; compact
               <ChevronsUp size={15} /> Raise jack
             </button>
           )}
-          <button className={`btn btn-sm${state === 'UNKNOWN' ? ' btn-primary' : ''}`} disabled={!online || moving || busy} onClick={() => setRezero(true)} title="Move the jack by hand to its lowest point and save that as 0">
+          {state !== '0' && (
+            <button className={`btn btn-sm${state === 'UNKNOWN' ? ' btn-primary' : ''}`} disabled={!online || moving || busy || vda} onClick={home} title={vda ? VDA_ONLY : 'Drive down to the bottom limit switch and save state 0'}>
+              <Home size={14} /> Home jack
+            </button>
+          )}
+          <button className="btn btn-sm" disabled={!online || moving || busy || vda} onClick={() => setRezero(true)} title={vda ? VDA_ONLY : 'Move the jack by hand to its lowest point and save that as 0'}>
             <RotateCcw size={14} /> Re-zero jack
           </button>
         </div>
@@ -201,7 +228,7 @@ export function JackControl({ robot, compact = false }: { robot: string; compact
 
       {!compact && (
         <p className="topic-line">
-          <code>/{robot}/jack_jog</code> · <code>/{robot}/jack_up|down</code> · <code>/{robot}/jack_mark_down|up</code> · state <code>/{robot}/jack_state</code>
+          <code>/{robot}/jack_jog</code> · <code>/{robot}/jack_up|down</code> · <code>/{robot}/jack_mark_down|up</code> · <code>/{robot}/jack_home</code> · state <code>/{robot}/jack_state</code>
         </p>
       )}
     </section>

@@ -46,6 +46,9 @@ interface UiState {
   hoverNode: string | null;
   focusedTaskId: string | null;
   layers: { labels: boolean; paths: boolean };
+  /** 2026-12-14: map draws robots at their TF pose ('tf') or snapped onto the nav graph lanes/nodes ('graph'). */
+  mapView: 'tf' | 'graph';
+  setMapView(v: 'tf' | 'graph'): void;
   toggleSelected(id: string): void;
   setSelected(ids: string[]): void;
   toggleDraftNode(id: string): void;
@@ -102,6 +105,11 @@ export const useUi = create<UiState>(set => ({
   hoverNode: null,
   focusedTaskId: null,
   layers: { labels: true, paths: true },
+  mapView: typeof localStorage !== 'undefined' && localStorage.getItem('fms.mapView') === 'graph' ? 'graph' : 'tf',
+  setMapView: v => {
+    localStorage.setItem('fms.mapView', v);
+    set({ mapView: v });
+  },
   toggleSelected: id =>
     set(s => ({ selected: s.selected.includes(id) ? s.selected.filter(x => x !== id) : [...s.selected, id] })),
   setSelected: ids => set({ selected: ids }),

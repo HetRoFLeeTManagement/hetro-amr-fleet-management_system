@@ -1,4 +1,5 @@
 import type { Bounds, MapEdge, MapNode, OccupancyGrid, SiteMap } from './models';
+import { rotate, unrotate } from './view';
 
 // Converters from RMF / Nav2 artefacts to the dashboard's SiteMap. Shared by every adapter:
 // the mock loads the files from /public/site, a live adapter would feed the same functions from
@@ -12,7 +13,8 @@ export interface RmfNavGraph { building_name?: string; levels: Record<string, { 
 /** Parses an RMF `nav_graph/0.yaml`. `chargers` maps robot id → its `charger` waypoint from the fleet config. */
 export function navGraphFromRmf(graph: RmfNavGraph, chargers: Record<string, string>): { level: string; nodes: MapNode[]; edges: MapEdge[] } {
   const [level, data] = Object.entries(graph.levels)[0];
-  const nodes: MapNode[] = data.vertices.map(([x, y, p = {}], i) => {
+  const nodes: MapNode[] = data.vertices.map(([rx, ry, p = {}], i) => {
+    const { x, y } = rotate(rx, -ry); // ROS map frame -> dashboard frame (y down + view rotation)
     const raw = (p.name ?? '').trim();
     const name = raw === '<Unnamed>' ? '' : raw;
     const isDock = !!(p.is_charger || p.is_parking_spot);
@@ -21,7 +23,7 @@ export function navGraphFromRmf(graph: RmfNavGraph, chargers: Record<string, str
       id: `v${i}`,
       name,
       x,
-      y: -y,
+      y,
       kind: isDock || robotId ? 'dock' : name ? 'patrol' : 'waypoint',
       robotId,
       holding: !!p.is_holding_point,
@@ -75,8 +77,10 @@ export function occupancyFromPgm(buf: ArrayBuffer, meta: MapYaml): OccupancyGrid
   return { width, height, resolution: meta.resolution, x0: ox, y0: -(oy + height * meta.resolution), data };
 }
 
-/** Occupancy at a point (dashboard frame): -1 unknown / off-map, 0 free … 100 occupied. */
-export function occupancyAt(grid: OccupancyGrid, x: number, y: number): number {
+/** Occupancy at a point (dashboard frame): -1 unknown / off-map, 0 free … 100 occupied. The grid itself is kept
+ *  unrotated (y-down frame); the view rotation is undone here and applied to its image in MapLayers. */
+export function occupancyAt(grid: OccupancyGrid, dx: number, dy: number): number {
+  const { x, y } = unrotate(dx, dy);
   const col = Math.floor((x - grid.x0) / grid.resolution);
   const row = Math.floor((y - grid.y0) / grid.resolution);
   if (col < 0 || row < 0 || col >= grid.width || row >= grid.height) return -1;
@@ -89,7 +93,8 @@ export function boundsOf(points: { x: number; y: number }[], pad = 0): Bounds {
   return { minX: Math.min(...xs) - pad, minY: Math.min(...ys) - pad, maxX: Math.max(...xs) + pad, maxY: Math.max(...ys) + pad };
 }
 
-export function buildSite(name: string, graph: RmfNavGraph, chargers: Record<string, string>, occupancy: OccupancyGrid | null): SiteMap {
+export function buildSite(name: string, graph: RmfNavGraph, chargers: Record<string, string>, occupancy: OccupancyGrid | null, clip?: Bounds): SiteMap {
   const { level, nodes, edges } = navGraphFromRmf(graph, chargers);
-  return { name, level, nodes, edges, occupancy, focus: boundsOf(nodes, 1.6) };
+  // with a crop, frame the whole building (it is what is drawn); otherwise the nav-graph area
+  return { name, level, nodes, edges, occupancy, clip, focus: clip ?? boundsOf(nodes, 1.6) };
 }
