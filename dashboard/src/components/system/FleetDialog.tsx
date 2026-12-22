@@ -88,9 +88,15 @@ export function FleetDialog({ onClose }: { onClose: () => void }) {
   const robots = Object.keys(snap?.robots ?? reach?.robots ?? {});
   const online = (r: string) => !!telemetry?.robots[r]?.online;
   // Online alone is not enough: after a stop with the wrong launcher the VDA node can still report while bringup and
-  // Nav2 are dead (battery 0 %, no position). Odometry only flows while bringup runs (the robot node sends velocity
-  // only with fresh odom), so "online + odom" = the stack is really up.
-  const healthy = (r: string) => online(r) && (telemetry?.robots[r]?.topics?.odom ?? 0) > 0;
+  // Nav2 are dead (battery 0 %, no position). Proof that bringup runs:
+  //  - VDA mode: odometry (the robot node sends velocity only with fresh odom; its battery value is filled in even
+  //    without bringup, so battery does not count there)
+  //  - Zenoh modes: odometry or the battery topic (Zenoh select carries no odom over Wi-Fi, but the battery topic
+  //    comes straight from the bringup driver)
+  const healthy = (r: string) => {
+    const tp = telemetry?.robots[r]?.topics;
+    return online(r) && ((tp?.odom ?? 0) > 0 || (snap?.mode !== 'vda' && (tp?.battery ?? 0) > 0));
+  };
   const halfUp = (r: string) => online(r) && !healthy(r);
   const running = (r: string) => healthy(r) || !!reach?.robots[r]?.zenohLinked || (snap?.robots[r]?.status?.processes ?? 0) > 0;
   const onWifi = (r: string) => !!reach?.robots[r]?.wifi;
