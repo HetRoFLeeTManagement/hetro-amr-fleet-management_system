@@ -62,7 +62,7 @@ export function useAmrAnimation(registry: AmrRegistry, robotScale: RefObject<num
         // Graph view: robot drawn on its lane / node (display only), eased so a switch to another lane glides
         let p = raw;
         if (useUi.getState().mapView === 'graph') {
-          const target = snapToGraph(raw, useFleet.getState().map);
+          const target = snapToGraph(id, raw, useFleet.getState().map, a.path);
           const prev = eased.get(id);
           if (!prev || now - prev.t > 1000) p = target;
           else {
