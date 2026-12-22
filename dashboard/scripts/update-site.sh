@@ -1,4 +1,9 @@
 #!/usr/bin/env bash
+# WHAT    : puts a new map and navigation graph into the dashboard page
+# USED BY : by hand, after changing the map (all modes)
+# RUNS ON : laptop
+# USAGE   : scripts/update-site.sh <nav_graph/0.yaml> <map.yaml> ["Site name"]
+#
 # Replace the dashboard's site data with a new RMF nav graph and Nav2 map.
 #
 #   scripts/update-site.sh <nav_graph/0.yaml> <map.yaml> ["Site name"]
@@ -8,7 +13,7 @@
 set -euo pipefail
 
 if [[ $# -lt 2 ]]; then
-  sed -n '2,7p' "$0" | sed 's/^# \{0,1\}//'
+  sed -n '2,12p' "$0" | sed 's/^# \{0,1\}//'
   exit 1
 fi
 
