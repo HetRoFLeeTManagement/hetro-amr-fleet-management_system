@@ -106,9 +106,13 @@ on the **one global `/tf` tree** rooted at `map`. Base frames: `limo1_base_link`
 
 | Fleet (RMF) | Robots | Package / config | Speed in RMF |
 |---|---|---|---|
-| `limo_fleet` | limo1, limo2 | `~/ros2_fleet/src/limo_rmf_fleet` | 0.25 m/s |
-| `hiwonder_fleet` | hiwonder1, hiwonder2 | `~/ros2_fleet/src/hiwonder_rmf_fleet` | 0.25 m/s |
-| `turtlebot_fleet` | turtlebot1 | `~/ros2_fleet/src/turtlebot_rmf_fleet` | 0.22 m/s |
+| `limo1_fleet` | limo1 | `~/ros2_fleet/src/limo1_fleet` | 0.25 m/s |
+| `limo2_fleet` | limo2 | `~/ros2_fleet/src/limo2_fleet` | 0.25 m/s |
+| `hiwonder1_fleet` | hiwonder1 | `~/ros2_fleet/src/hiwonder1_fleet` | see its config |
+| `hiwonder2_fleet` | hiwonder2 | `~/ros2_fleet/src/hiwonder2_fleet` | see its config |
+| `turtlebot1_fleet` | turtlebot1 | `~/ros2_fleet/src/turtlebot1_fleet` | 0.22 m/s |
+
+(Since 2026-12-22 every robot is its own RMF fleet with its own adapter.)
 
 All three use the same nav graph `nav_graph/0.yaml` (76 waypoints, generated from
 `~/ros2_fleet/mapy/caar_lab hall/rmf_map/`).
@@ -230,8 +234,10 @@ zenoh0                                             # every laptop terminal below
 ros2 run rmf_traffic_ros2 rmf_traffic_schedule
 ros2 run rmf_task_ros2 rmf_task_dispatcher
 cd ~/ros2_fleet && source install/setup.bash
-ros2 run limo_fleet_adapter     fleet_adapter -c src/limo_rmf_fleet/config/limo_fleet_config.yaml         -n src/limo_rmf_fleet/nav_graph/0.yaml
-ros2 run hiwonder_fleet_adapter fleet_adapter -c src/hiwonder_rmf_fleet/config/hiwonder_fleet_config.yaml -n src/hiwonder_rmf_fleet/nav_graph/0.yaml
-ros2 run turtlebot_fleet_adapter fleet_adapter -c src/turtlebot_rmf_fleet/config/turtlebot_fleet_config.yaml -n src/turtlebot_rmf_fleet/nav_graph/0.yaml
+ros2 run limo1_fleet_adapter      fleet_adapter -c src/limo1_fleet/config/limo1_fleet_config.yaml           -n src/limo1_fleet/nav_graph/0.yaml
+ros2 run limo2_fleet_adapter      fleet_adapter -c src/limo2_fleet/config/limo2_fleet_config.yaml           -n src/limo2_fleet/nav_graph/0.yaml
+ros2 run hiwonder1_fleet_adapter  fleet_adapter -c src/hiwonder1_fleet/config/hiwonder1_fleet_config.yaml   -n src/hiwonder1_fleet/nav_graph/0.yaml
+ros2 run hiwonder2_fleet_adapter  fleet_adapter -c src/hiwonder2_fleet/config/hiwonder2_fleet_config.yaml   -n src/hiwonder2_fleet/nav_graph/0.yaml
+ros2 run turtlebot1_fleet_adapter fleet_adapter -c src/turtlebot1_fleet/config/turtlebot1_fleet_config.yaml -n src/turtlebot1_fleet/nav_graph/0.yaml
 python3 ~/ros2_fleet/wms_v2.py                     # submit tasks
 ```

@@ -226,6 +226,10 @@ keepout mask `caarlab_hall_keepout`, **topics `/<robot>/…`**, **frames `<robot
 
 | Fleet | Package | Config (key values) |
 |---|---|---|
+
+> **Update 2026-12-22:** each robot now has its own fleet and adapter: `src/limo1_fleet`, `src/limo2_fleet`,
+> `src/hiwonder1_fleet`, `src/hiwonder2_fleet`, `src/turtlebot1_fleet`. The table below is the older layout.
+
 | `limo_fleet` | `src/limo_rmf_fleet/limo_fleet_adapter` | linear 0.25, footprint 0.20; tolerance chain Nav2 0.15 < merge 0.25 < gate 0.30 |
 | `hiwonder_fleet` | `src/hiwonder_rmf_fleet/hiwonder_fleet_adapter` | linear **0.25** (mecanum strafe speed), footprint 0.18; 0.25 < 0.30 < 0.40 |
 | `turtlebot_fleet` | `src/turtlebot_rmf_fleet/turtlebot_fleet_adapter` | linear 0.22, angular 1.0, footprint 0.12; 0.25 < 0.30 < 0.40 |

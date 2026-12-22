@@ -11,7 +11,7 @@ const toast = (level: EventLevel, message: string) => fleetSink.event({ level, m
 const REACH_EVERY_MS = 5000;
 // Which robots each fleet adapter serves (fleet configs in ~/ros2_fleet/src/*_rmf_fleet).
 // One RMF adapter per Limo since 2026-10-07 (limo1_fleet, limo2_fleet) - keys = FMS names in control-server.mjs
-const FLEET_ROBOTS: Record<string, string[]> = { limo1: ['limo1'], limo2: ['limo2'], hiwonder: ['hiwonder1', 'hiwonder2'], turtlebot: ['turtlebot1'] };
+const FLEET_ROBOTS: Record<string, string[]> = { limo1: ['limo1'], limo2: ['limo2'], hiwonder1: ['hiwonder1'], hiwonder2: ['hiwonder2'], turtlebot1: ['turtlebot1'] };
 
 /**
  * One window for starting and stopping the whole system: robot stacks (Fleet_Zenoh.sh or Fleet_VDA.sh, by the

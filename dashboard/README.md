@@ -119,7 +119,7 @@ Only `server/fleet_bridge.py` talks to ROS 2; the browser gets JSON from it. Edi
 | Robots + fleets shown in the UI (colour, speed, dock, battery info) | `src/adapters/mock/MockFleetAdapter.ts` | `FLEETS = […]`, `ROBOTS = […]` — also used by the live view |
 | Which robots each fleet adapter serves | `src/components/system/FleetDialog.tsx`, `src/components/system/SystemPanel.tsx` | `FLEET_ROBOTS = {…}` (same map in both) |
 | How RMF processes are started (adapter command, config + nav graph paths) | `server/control-server.mjs` | `FMS = {…}`, `adapter(…)`; env `ROS2_FLEET`, `LAPTOP_ROUTER_IP`, `FLEET_SCRIPT` |
-| Robot IPs/MACs, users, containers, workspaces, fleet per robot | `../fleet/launcher/fleet_common.sh` (+ robot list `ZROBOTS` in `Fleet_Zenoh.sh`) | the control server reads both |
+| Robot IPs/MACs, users, containers, workspaces, fleet per robot | `ros2_fleet/scripts/fleet_common.sh` (+ robot list `ZROBOTS` in `Fleet_Zenoh.sh`) | the control server reads both |
 | Map + nav graph | `public/site/` | `0.yaml` (RMF nav graph), `*.pgm/*.yaml` (occupancy map), `site.json` |
 
 Steps: 1) set `ROBOTS` (and topic f-strings if yours differ) in `fleet_bridge.py`; 2) the same robots/fleets in

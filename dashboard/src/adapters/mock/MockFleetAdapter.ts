@@ -56,8 +56,9 @@ export const FLEETS: Fleet[] = [
   // 2026-10-07: one RMF fleet per Limo (limo2 has the screw jack and is the only delivery fleet)
   { name: 'limo1_fleet', label: 'Limo 1', robots: ['limo1'] },
   { name: 'limo2_fleet', label: 'Limo 2 · jack', robots: ['limo2'] },
-  { name: 'hiwonder_fleet', label: 'Hiwonder', robots: ['hiwonder1', 'hiwonder2'] },
-  { name: 'turtlebot_fleet', label: 'TurtleBot', robots: ['turtlebot1'] },
+  { name: 'hiwonder1_fleet', label: 'Hiwonder 1', robots: ['hiwonder1'] },
+  { name: 'hiwonder2_fleet', label: 'Hiwonder 2 · sideways', robots: ['hiwonder2'] },
+  { name: 'turtlebot1_fleet', label: 'TurtleBot', robots: ['turtlebot1'] },
 ];
 
 export interface RobotSpec {
@@ -82,11 +83,11 @@ export const ROBOTS: RobotSpec[] = [
     battery: { topic: '/limo1/status', type: 'limo_msgs/LimoStatus', vEmpty: 9.9, vFull: 12.6 }, baseFrame: 'limo1_base_link' },
   { id: 'limo2', fleet: 'limo2_fleet', model: 'AgileX Limo Pro', color: '#0284c7', soc: 71, vMax: 0.25, wMax: 0.8, dockYawDeg: 180, charger: 'limo2_dock',
     battery: { topic: '/limo2_status', type: 'limo_msgs/LimoStatus', vEmpty: 9.9, vFull: 12.6 }, baseFrame: 'limo2_base_footprint' },
-  { id: 'hiwonder1', fleet: 'hiwonder_fleet', model: 'Hiwonder MentorPi', color: '#7c3aed', soc: 79, vMax: 0.25, wMax: 0.8, dockYawDeg: 180, charger: 'hiwonder1_dock',
+  { id: 'hiwonder1', fleet: 'hiwonder1_fleet', model: 'Hiwonder MentorPi', color: '#7c3aed', soc: 79, vMax: 0.25, wMax: 0.8, dockYawDeg: 180, charger: 'hiwonder1_dock',
     battery: { topic: '/hiwonder1/battery_status', type: 'std_msgs/UInt16', vEmpty: 6.9, vFull: 8.4, milli: true }, baseFrame: 'hiwonder1_base_footprint' },
-  { id: 'hiwonder2', fleet: 'hiwonder_fleet', model: 'MentorPi Mecanum', color: '#db2777', soc: 33, vMax: 0.25, wMax: 0, dockYawDeg: -90, holonomic: true, charger: 'hiwonder2_dock',
+  { id: 'hiwonder2', fleet: 'hiwonder2_fleet', model: 'MentorPi Mecanum', color: '#db2777', soc: 33, vMax: 0.25, wMax: 0, dockYawDeg: -90, holonomic: true, charger: 'hiwonder2_dock',
     battery: { topic: '/hiwonder2/battery_status', type: 'std_msgs/UInt16', vEmpty: 6.9, vFull: 8.4, milli: true }, baseFrame: 'hiwonder2_base_footprint' },
-  { id: 'turtlebot1', fleet: 'turtlebot_fleet', model: 'TurtleBot3 Burger', color: '#d97706', soc: 92, vMax: 0.22, wMax: 1.0, dockYawDeg: 180, charger: 'turtlebot_dock',
+  { id: 'turtlebot1', fleet: 'turtlebot1_fleet', model: 'TurtleBot3 Burger', color: '#d97706', soc: 92, vMax: 0.22, wMax: 1.0, dockYawDeg: 180, charger: 'turtlebot_dock',
     battery: { topic: '/turtlebot1/battery_state', type: 'sensor_msgs/BatteryState', vEmpty: 11.0, vFull: 12.6 }, baseFrame: 'turtlebot1_base_footprint' },
 ];
 

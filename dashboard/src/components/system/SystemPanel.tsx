@@ -9,13 +9,14 @@ import type { EventLevel } from '../../core/models';
 
 const toast = (level: EventLevel, message: string) => fleetSink.event({ level, message, at: Date.now() });
 
-// Which robots each fleet adapter serves (fleet configs in ~/ros2_fleet/src/*_rmf_fleet).
+// Which robots each fleet adapter serves (fleet configs in ros2_fleet/src/<robot>_fleet).
 const FLEET_ROBOTS: Record<string, string[]> = {
   // one adapter per Limo since 2026-10-07 (limo1_fleet, limo2_fleet)
   limo1: ['limo1'],
   limo2: ['limo2'],
-  hiwonder: ['hiwonder1', 'hiwonder2'],
-  turtlebot: ['turtlebot1'],
+  hiwonder1: ['hiwonder1'],
+  hiwonder2: ['hiwonder2'],
+  turtlebot1: ['turtlebot1'],
 };
 
 const SEL_KEY = 'fms.system.robots';
@@ -114,7 +115,7 @@ export function SystemPanel() {
         <>
           <p className="modal-lead">Stops drivers, Nav2 and the watchdog on {selected.join(', ')}.</p>
           <p>The laptop {snap?.mode === 'vda' ? 'MQTT broker and VDA 5050 bridge keep' : 'Zenoh router keeps'} running. RMF loses these robots until they are started again.</p>
-          <p>The fleet adapter of a fleet with no other robot online is stopped too (hiwonder: only when both are off).</p>
+          <p>The fleet adapter of a fleet with no other robot online is stopped too.</p>
         </>
       ),
     });

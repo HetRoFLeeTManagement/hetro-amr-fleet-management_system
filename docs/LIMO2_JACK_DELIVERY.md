@@ -95,7 +95,7 @@ the lidar's port**. Plug the ESP32 in **before** the robot stack starts (hot-plu
 
 ## 2. limo2 side: jack server, saved state, tools
 
-Everything lives in **`~/esp32_jack/`** on limo2 (source of truth in the repo: `fleet_adapters/limo2_fleet/esp32_jack/`).
+Everything lives in **`~/esp32_jack/`** on limo2 (source of truth in the repo: `ros2_fleet/src/limo2_fleet/esp32_jack/`).
 
 | File | Role |
 |---|---|
@@ -169,13 +169,14 @@ So each Limo got its own fleet — the model is **one fleet per mechanism class*
 |---|---|---|---|
 | `limo1_fleet` | limo1 | `limo1_fleet/limo1_fleet_adapter` | patrol (`delivery: false`) |
 | `limo2_fleet` | limo2 | `limo2_fleet/limo2_fleet_adapter` | patrol + **delivery (pallet)** |
-| `hiwonder_fleet` | hiwonder1, hiwonder2 | `hiwonder_rmf_fleet` | patrol (`delivery: false` since 2026-10-07) |
-| `turtlebot_fleet` | turtlebot1 | `turtlebot_rmf_fleet` | patrol (`delivery: false`) |
+| `hiwonder1_fleet` | hiwonder1 | `hiwonder1_fleet/hiwonder1_fleet_adapter` | patrol (`delivery: false`) |
+| `hiwonder2_fleet` | hiwonder2 | `hiwonder2_fleet/hiwonder2_fleet_adapter` | patrol (`delivery: false`) |
+| `turtlebot1_fleet` | turtlebot1 | `turtlebot1_fleet/turtlebot1_fleet_adapter` | patrol (`delivery: false`) |
 
 * Both Limo adapters are copies of the old `limo_rmf_fleet` code with unique package / node names
-  (colcon refuses duplicate package names). The old `limo_rmf_fleet` / `limo_fleet_adapter` is **kept unchanged
-  as a fallback — never run it together with the two new ones** (both would register the Limos).
-* Both new adapters use the shared graph `limo_rmf_fleet/nav_graph/0.yaml`.
+  (colcon refuses duplicate package names). The old `limo_rmf_fleet` was retired on 2026-12-22
+  (now in `ros2_fleet/backup/old_packages/`); since then every robot has its own adapter.
+* Each adapter has its own copy of the nav graph in `src/<robot>_fleet/nav_graph/0.yaml`.
 * Robot watchdogs listen to their fleet's heartbeat, so `Fleet_Zenoh.sh` now has
   `ZFLEET[limo1]=limo1_fleet`, `ZFLEET[limo2]=limo2_fleet`.
 
@@ -398,11 +399,11 @@ finds the right one by task id.
 
 | Where | What |
 |---|---|
-| `fleet_adapters/limo2_fleet/` | limo2 adapter package, config, `esp32_jack/` (firmware, jack server, tools) |
-| `fleet_adapters/limo1_fleet/` | limo1 adapter package + config (patrol only) |
-| `fleet_adapters/limo_rmf_fleet/` | old combined Limo adapter (fallback) + shared nav graph |
-| `fleet_adapters/{hiwonder,turtlebot}_rmf_fleet/config/` | `delivery: false` |
-| `fleet/launcher/Fleet_Zenoh.sh`, `fleet_zenoh/robot_zenoh.sh` | `ZFLEET` split, `ZPAYLOAD`, `+ payload server` step |
+| `ros2_fleet/src/limo2_fleet/` | limo2 adapter package, config, `esp32_jack/` (firmware, jack server, tools) |
+| `ros2_fleet/src/limo1_fleet/` | limo1 adapter package + config (patrol only) |
+| `ros2_fleet/backup/old_packages/limo_rmf_fleet/` | old combined Limo adapter, retired 2026-12-22 |
+| `ros2_fleet/src/{hiwonder1,hiwonder2,turtlebot1}_fleet/config/` | `delivery: false` |
+| `ros2_fleet/scripts/zenoh/Fleet_Zenoh.sh`, `fleet_zenoh/robot_zenoh.sh` | `ZFLEET` split, `ZPAYLOAD`, `+ payload server` step |
 | `dashboard/` | Delivery panel, limo1/limo2 adapters in Fleet control |
 | limo2 `/etc/udev/rules.d/ydlidar.rules` | `/dev/ydlidar` locked to USB socket 1-2.4 |
 

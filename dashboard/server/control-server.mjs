@@ -86,7 +86,7 @@ const MAP2_DIR = path.join(ROS2_FLEET, 'map2_tmp');
 const MAP2_SCRIPT = path.join(SCRIPTS, 'zenoh/Fleet_Zenoh_map2.sh');
 const MAP2_VDA_SCRIPT = path.join(SCRIPTS, 'vda5050/Fleet_VDA_map2.sh'); // VDA 5050 is map-agnostic (map coordinates, mapId L1)
 const SITE2_ROBOTS = ['limo1', 'limo2', 'hiwonder1', 'hiwonder2', 'turtlebot1']; 
-const SITE2_ADAPTERS = ['limo1', 'limo2', 'hiwonder', 'turtlebot'];
+const SITE2_ADAPTERS = ['limo1', 'limo2', 'hiwonder1', 'hiwonder2', 'turtlebot1'];   // one RMF fleet per robot
 function readSite() {
   try {
     const v = JSON.parse(fs.readFileSync(SITE_FILE, 'utf8')).site;
@@ -398,7 +398,7 @@ function readAssoc(name) {
 const MACS = readAssoc('MAC');
 // fleet_common.sh still groups both Limos as "limo"; since 2026-10-07 each Limo has its own RMF fleet
 // (~/ros2_fleet/src/limo1_fleet, limo2_fleet: limo2 has the screw jack for deliveries).
-const FLEET_OF = { ...readAssoc('FLEETOF'), limo1: 'limo1', limo2: 'limo2' };
+const FLEET_OF = readAssoc('FLEETOF');   // robot -> its own fleet (scripts/fleet_common.sh)
 const SUBNET = LAPTOP_ROUTER.host.split('.').slice(0, 3).join('.');
 
 function cachedIps() {
@@ -481,7 +481,7 @@ async function reach() {
 // ---------------------------------------------------------------- FMS (Open-RMF on the laptop)
 
 // srcDir: package folder under ~/ros2_fleet/src; its nav_graph/0.yaml is the graph (each fleet keeps its own copy).
-const adapter = (fleet, pkg, srcDir = `${fleet}_rmf_fleet`, graphDir = srcDir) => ({
+const adapter = (fleet, pkg, srcDir = `${fleet}_fleet`, graphDir = srcDir) => ({
   label: `${fleet} adapter`,
   kind: 'adapter',
   // a getter: the config + graph follow the site chosen in the dashboard (Map 2 = ~/ros2_fleet/map2_tmp, temporary)
@@ -503,8 +503,9 @@ const FMS = {
   // The old combined limo_fleet_adapter must NOT run next to these two (it would register both Limos again).
   limo1: adapter('limo1', 'limo1_fleet_adapter', 'limo1_fleet'),
   limo2: adapter('limo2', 'limo2_fleet_adapter', 'limo2_fleet'),
-  hiwonder: adapter('hiwonder', 'hiwonder_fleet_adapter'),
-  turtlebot: adapter('turtlebot', 'turtlebot_fleet_adapter'),
+  hiwonder1: adapter('hiwonder1', 'hiwonder1_fleet_adapter'),
+  hiwonder2: adapter('hiwonder2', 'hiwonder2_fleet_adapter'),
+  turtlebot1: adapter('turtlebot1', 'turtlebot1_fleet_adapter'),
 };
 const fmsLog = name => path.join(LOG_DIR, `fms_${name}.log`);
 
@@ -637,7 +638,7 @@ function ensureAdapters(okRobots) {
 let fmsBusy = false;
 
 /**
- * Robots being stopped → the fleet adapters of fleets with no other robot still online (hiwonder: only when
+ * Robots being stopped → the fleet adapters of fleets with no other robot still online (each robot has its own fleet now; was: hiwonder only when
  * both Hiwonders are off). An adapter without robots only keeps bidding on stale state. Returns the fleets
  * whose adapter will be stopped; the stop itself runs in the background (waits for a running FMS action).
  */

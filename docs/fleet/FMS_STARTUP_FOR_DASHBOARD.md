@@ -59,8 +59,8 @@ What `start` does:
    needed, then starts **its own Zenoh router → hardware bringup → Nav2 → RMF watchdog**, and prints
    `RESULT: OK` / `FAIL`.
 
-Robots: `limo1`, `limo2` (`limo_fleet`), `hiwonder1`, `hiwonder2` (`hiwonder_fleet`), `turtlebot1`
-(`turtlebot_fleet`). Robots must be parked on their docks before starting (Nav2 starts localized there).
+Robots: `limo1`, `limo2`, `hiwonder1`, `hiwonder2`, `turtlebot1`. Each is its own RMF fleet
+(`<robot>_fleet`) with its own adapter. Robots must be parked on their docks before starting (Nav2 starts localized there).
 
 ---
 
@@ -77,23 +77,31 @@ ros2 run rmf_traffic_ros2 rmf_traffic_schedule
 zenoh0
 ros2 run rmf_task_ros2 rmf_task_dispatcher
 
-# T3 — Limo fleet adapter
+# T3..T7 — one fleet adapter per robot (start only the robots you use)
 zenoh0 && cd ~/ros2_fleet && source install/setup.bash
-ros2 run limo_fleet_adapter fleet_adapter \
-  -c /home/spidey/ros2_fleet/src/limo_rmf_fleet/config/limo_fleet_config.yaml \
-  -n /home/spidey/ros2_fleet/src/limo_rmf_fleet/nav_graph/0.yaml
+ros2 run limo1_fleet_adapter fleet_adapter \
+  -c ~/ros2_fleet/src/limo1_fleet/config/limo1_fleet_config.yaml \
+  -n ~/ros2_fleet/src/limo1_fleet/nav_graph/0.yaml
 
-# T4 — Hiwonder fleet adapter
 zenoh0 && cd ~/ros2_fleet && source install/setup.bash
-ros2 run hiwonder_fleet_adapter fleet_adapter \
-  -c /home/spidey/ros2_fleet/src/hiwonder_rmf_fleet/config/hiwonder_fleet_config.yaml \
-  -n /home/spidey/ros2_fleet/src/hiwonder_rmf_fleet/nav_graph/0.yaml
+ros2 run limo2_fleet_adapter fleet_adapter \
+  -c ~/ros2_fleet/src/limo2_fleet/config/limo2_fleet_config.yaml \
+  -n ~/ros2_fleet/src/limo2_fleet/nav_graph/0.yaml
 
-# T5 — TurtleBot fleet adapter
 zenoh0 && cd ~/ros2_fleet && source install/setup.bash
-ros2 run turtlebot_fleet_adapter fleet_adapter \
-  -c /home/spidey/ros2_fleet/src/turtlebot_rmf_fleet/config/turtlebot_fleet_config.yaml \
-  -n /home/spidey/ros2_fleet/src/turtlebot_rmf_fleet/nav_graph/0.yaml
+ros2 run hiwonder1_fleet_adapter fleet_adapter \
+  -c ~/ros2_fleet/src/hiwonder1_fleet/config/hiwonder1_fleet_config.yaml \
+  -n ~/ros2_fleet/src/hiwonder1_fleet/nav_graph/0.yaml
+
+zenoh0 && cd ~/ros2_fleet && source install/setup.bash
+ros2 run hiwonder2_fleet_adapter fleet_adapter \
+  -c ~/ros2_fleet/src/hiwonder2_fleet/config/hiwonder2_fleet_config.yaml \
+  -n ~/ros2_fleet/src/hiwonder2_fleet/nav_graph/0.yaml
+
+zenoh0 && cd ~/ros2_fleet && source install/setup.bash
+ros2 run turtlebot1_fleet_adapter fleet_adapter \
+  -c ~/ros2_fleet/src/turtlebot1_fleet/config/turtlebot1_fleet_config.yaml \
+  -n ~/ros2_fleet/src/turtlebot1_fleet/nav_graph/0.yaml
 
 # optional — publishes the nav graph markers for RViz
 zenoh0

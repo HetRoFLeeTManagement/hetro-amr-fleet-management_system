@@ -87,7 +87,7 @@ router keeps one TCP link to the laptop router `tcp/192.168.0.140:7447`. Everyth
 bridge, RViz) is a client of the laptop router (the `zenoh0` alias). Details and the reasons behind this
 topology: [`docs/fleet/FLEET_KNOWLEDGE_BASE.md`](docs/fleet/FLEET_KNOWLEDGE_BASE.md).
 
-**Starting / stopping robots** — `fleet/launcher/Fleet_Zenoh.sh` (the dashboard calls the copy on the
+**Starting / stopping robots** — `ros2_fleet/scripts/zenoh/Fleet_Zenoh.sh` (the dashboard calls the copy on the
 Desktop, see §8). For each robot, in parallel, over SSH (`fleet_common.sh`: robots found **by MAC address**,
 users, containers, workspaces):
 1. clock check — NTP offset to the laptop must be < 400 ms (Zenoh drops data > 500 ms off);
@@ -122,14 +122,14 @@ the laptop router port 7447 = *Zenoh linked*.
 ## 4. How it connects to Open-RMF (FMS)
 
 RMF runs on the laptop: `rmf_traffic_schedule`, `rmf_task_dispatcher`, and one EasyFullControl fleet
-adapter per fleet (`limo_fleet`, `hiwonder_fleet`, `turtlebot_fleet`, packages in `~/ros2_fleet/src`, versioned
-here in [`fleet_adapters/`](fleet_adapters/README.md)).
+adapter per robot (`limo1_fleet`, `limo2_fleet`, `hiwonder1_fleet`, `hiwonder2_fleet`, `turtlebot1_fleet`;
+packages in `ros2_fleet/src/<robot>_fleet`).
 The dashboard starts them in that order; **an adapter is started only for fleets with a robot online**, and
 when robots of a fleet come up while RMF runs, that fleet's adapter is started automatically (an adapter
 registers only the robots that are up when it starts).
 
 ### Task generation — same mechanism as `wms_v2.py`
-Every task is one patrol request, built by the verbatim `make_patrol()` of [`fleet/wms/wms_v2.py`](fleet/wms/wms_v2.py):
+Every task is one patrol request, built by the verbatim `make_patrol()` of [`scripts/tasks/wms_v2.py`](../scripts/tasks/wms_v2.py):
 ```json
 {"type": "dispatch_task_request",
  "request": {"category": "patrol", "description": {"places": ["3"], "rounds": 1}, "requester": "wms"}}
@@ -223,7 +223,7 @@ the real fleet and RMF and adds the operating tools.
 | Cancel / All to docks / E-STOP | simulator only | real: RMF cancel, finishing request, **software E-STOP via RMF interrupt + commission + Nav2 cancel** |
 | Manual control | Developer panel (simulator) | per robot **Set pose / Nav goal / Cancel goal** on the live robots |
 | Debugging | — | **Developer terminals**: every process's live output, robots over SSH |
-| Fleet scripts, RMF fleet adapters | outside the repo | copied into `fleet/` and `fleet_adapters/` (see below) |
+| Fleet scripts, RMF fleet adapters | `ros2_fleet/scripts`, `ros2_fleet/src/<robot>_fleet` | one adapter per robot |
 
 Also fixed on the way (found on the live fleet): only the limo fleet bidding because the hiwonder adapter was
 never started; requests lost when > 10 are sent at once; the auction rule (earliest finish, not lowest cost);
@@ -248,25 +248,9 @@ initial pose; header overlap; the robots' return-to-dock path not shown.
 │       ├── FLEET_README.md            how the fleet is wired, every robot/RMF topic
 │       ├── FLEET_KNOWLEDGE_BASE.md    history, design decisions, per-robot setup, open items
 │       └── FMS_STARTUP_FOR_DASHBOARD.md  start order, zenoh0, RMF commands, topic tables
-├── fleet/                        COPIES of the scripts the dashboard drives (reference / version control)
-│   ├── launcher/
-│   │   ├── Fleet_Zenoh.sh        start|stop|status robots: router → bringup → Nav2 → watchdog
-│   │   ├── fleet_common.sh       robot inventory (MACs, users, containers, workspaces), SSH helper rsh,
-│   │   │                         discover_ip — default passwords REPLACED by CHANGE_ME in this copy
-│   │   ├── robust_zenohd.sh      laptop Zenoh router with auto-restart (block cap 1 s)
-│   │   ├── Monitor_Network.sh    network/link reliability monitor (runs fleet_net_monitor.py)
-│   │   └── fleet_zenoh/
-│   │       ├── robot_zenoh.sh    runs ON each robot (copied there on every start): its router, bringup,
-│   │       │                     Nav2, watchdog; logs <ws>/zenoh_logs/{router,hw,nav,watchdog}.log
-│   │       └── fleet_net_monitor.py
-│   ├── robot_side/
-│   │   ├── rmf_watchdog.py       Hiwonder/TurtleBot: halts the robot if the fleet adapter heartbeat stops
-│   │   └── rmf_watchdog_limo.py  Limo version
-│   └── wms/wms_v2.py             the WMS task generator (17 demo patrols) the dashboard reproduces
-├── fleet_adapters/               the Open-RMF fleet adapter packages (copies of ~/ros2_fleet/src) — see its README
-│   ├── limo_rmf_fleet/           limo_fleet: fleet_adapter.py, RobotClientAPI.py, config, nav graph, robot_side
-│   ├── hiwonder_rmf_fleet/       hiwonder_fleet: same structure
-│   └── turtlebot_rmf_fleet/      turtlebot_fleet: same structure
+│
+│   The fleet scripts and the RMF fleet adapters are not in this folder. They are in the ros2_fleet workspace:
+│   scripts/ and src/<robot>_fleet (one adapter per robot: limo1, limo2, hiwonder1, hiwonder2, turtlebot1).
 └── dashboard/
     ├── README.md                 developer guide (UI structure, conventions)
     ├── package.json / package-lock.json / tsconfig.json / vite.config.ts (proxies /api → :8787) / index.html / .nvmrc
@@ -338,9 +322,9 @@ cd ~/Desktop
 # RMF — every terminal: zenoh0 first
 zenoh0; ros2 run rmf_traffic_ros2 rmf_traffic_schedule
 zenoh0; ros2 run rmf_task_ros2 rmf_task_dispatcher
-zenoh0; cd ~/ros2_fleet && ros2 run limo_fleet_adapter fleet_adapter \
-  -c src/limo_rmf_fleet/config/limo_fleet_config.yaml -n src/limo_rmf_fleet/nav_graph/0.yaml
-#  …same for hiwonder_fleet_adapter / turtlebot_fleet_adapter (their config + nav_graph)
+zenoh0; cd ~/ros2_fleet && ros2 run limo1_fleet_adapter fleet_adapter \
+  -c src/limo1_fleet/config/limo1_fleet_config.yaml -n src/limo1_fleet/nav_graph/0.yaml
+#  …same for limo2, hiwonder1, hiwonder2, turtlebot1 (src/<robot>_fleet: config + nav_graph)
 
 # tasks
 zenoh0; python3 ~/ros2_fleet/wms_v2.py

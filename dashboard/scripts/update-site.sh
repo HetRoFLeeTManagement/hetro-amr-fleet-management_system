@@ -4,7 +4,7 @@
 #   scripts/update-site.sh <nav_graph/0.yaml> <map.yaml> ["Site name"]
 #
 # Example (from the RMF workspace on the hub laptop):
-#   scripts/update-site.sh ~/ros2_fleet/src/limo_rmf_fleet/nav_graph/0.yaml ~/caarlab_maps/caarlab_hall_edited.yaml
+#   scripts/update-site.sh ~/ros2_fleet/src/limo1_fleet/nav_graph/0.yaml ~/caarlab_maps/caarlab_hall_edited.yaml
 set -euo pipefail
 
 if [[ $# -lt 2 ]]; then
