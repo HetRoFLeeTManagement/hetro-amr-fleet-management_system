@@ -87,7 +87,12 @@ export function FleetDialog({ onClose }: { onClose: () => void }) {
 
   const robots = Object.keys(snap?.robots ?? reach?.robots ?? {});
   const online = (r: string) => !!telemetry?.robots[r]?.online;
-  const running = (r: string) => online(r) || !!reach?.robots[r]?.zenohLinked || (snap?.robots[r]?.status?.processes ?? 0) > 0;
+  // Online alone is not enough: after a stop with the wrong launcher the VDA node can still report while bringup and
+  // Nav2 are dead (battery 0 %, no position). Odometry only flows while bringup runs (the robot node sends velocity
+  // only with fresh odom), so "online + odom" = the stack is really up.
+  const healthy = (r: string) => online(r) && (telemetry?.robots[r]?.topics?.odom ?? 0) > 0;
+  const halfUp = (r: string) => online(r) && !healthy(r);
+  const running = (r: string) => healthy(r) || !!reach?.robots[r]?.zenohLinked || (snap?.robots[r]?.status?.processes ?? 0) > 0;
   const onWifi = (r: string) => !!reach?.robots[r]?.wifi;
   const busy = jobRunning(snap);
   const job = snap?.job;
@@ -221,9 +226,13 @@ export function FleetDialog({ onClose }: { onClose: () => void }) {
               const isRunning = running(r);
               const pickable = onWifi(r) || isRunning;
               const pill =
-                online(r) && !(h && h.text === 'Starting')
-                  ? { tone: 'ok' as const, text: 'Running' }
-                  : !isRunning && (!h || h.text === 'Unknown')
+                h && h.text === 'Starting'
+                  ? h
+                  : healthy(r)
+                    ? { tone: 'ok' as const, text: 'Running' }
+                    : halfUp(r)
+                      ? { tone: 'warn' as const, text: 'Bringup down' }
+                      : !isRunning && (!h || h.text === 'Unknown')
                     ? { tone: 'idle' as const, text: rr && !rr.wifi ? 'Unreachable' : 'Off' }
                     : h;
               return (
