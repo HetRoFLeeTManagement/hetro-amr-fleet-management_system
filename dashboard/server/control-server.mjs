@@ -28,7 +28,14 @@ const ROS2_FLEET = process.env.ROS2_FLEET ?? path.resolve(path.dirname(new URL(i
 const SCRIPTS = process.env.FLEET_SCRIPTS ?? path.join(ROS2_FLEET, 'scripts');
 const FLEET_SCRIPT = process.env.FLEET_SCRIPT ?? path.join(SCRIPTS, 'zenoh/Fleet_Zenoh.sh');
 const FLEET_COMMON = process.env.FLEET_COMMON ?? path.join(SCRIPTS, 'fleet_common.sh');
-const LAPTOP_ROUTER = { host: process.env.LAPTOP_ROUTER_IP ?? '192.168.0.140', port: 7447 };
+// The fleet computer's address comes from fleet_network.conf at the top of the workspace (one place for the whole fleet).
+const fleetNetwork = (() => {
+  try {
+    return Object.fromEntries(fs.readFileSync(path.join(ROS2_FLEET, 'fleet_network.conf'), 'utf8').split('\n')
+      .map(l => l.replace(/#.*/, '').trim().match(/^(\w+)=(\S+)$/)).filter(Boolean).map(m => [m[1], m[2]]));
+  } catch { return {}; }
+})();
+const LAPTOP_ROUTER = { host: process.env.LAPTOP_ROUTER_IP ?? fleetNetwork.FLEET_LAPTOP_IP ?? '192.168.0.140', port: 7447 };
 const LOG_DIR = path.join(ROS2_FLEET, 'log/dashboard_control');
 fs.mkdirSync(LOG_DIR, { recursive: true });
 
