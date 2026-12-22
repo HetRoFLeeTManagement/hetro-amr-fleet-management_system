@@ -1052,6 +1052,23 @@ function sendEvent(name, payload) {
 const WMS_SCRIPT = process.env.WMS_SCRIPT ?? path.join(SCRIPTS, 'tasks/wms_v2.py');
 const PLACE_RE = /^[A-Za-z0-9_]+$/;
 
+/** 2026-12-22: a pallet stands exactly ON its node pallet_N, so no robot may be sent there (limo1's lidar would hit it).
+ *  Returns pallet name -> the one node connected to it (pallet_1 -> 24): a delivery stops there and limo2_fleet does
+ *  the last metre with its docking program (payload_handler.py + pallet_stations.py). */
+function palletPreNodes() {
+  const file = site === 'map2' ? `${MAP2_DIR}/nav_graph/0.yaml` : `${ROS2_FLEET}/src/limo2_fleet/nav_graph/0.yaml`;
+  const out = {};
+  for (const level of Object.values(YAML.load(fs.readFileSync(file, 'utf8')).levels ?? {})) {
+    const name = i => String(level.vertices[i]?.[2]?.name ?? '');
+    for (const [a, b] of level.lanes) {
+      if (name(a).startsWith('pallet_')) out[name(a)] = name(b);
+      else if (name(b).startsWith('pallet_')) out[name(b)] = name(a);
+    }
+  }
+  return out;
+}
+const noPalletDrive = p => httpError(400, `${p} is a pallet spot: no robot may drive onto it. Use a delivery task (limo2 docks from the node in front of it)`);
+
 /** The `tasks = [ ("task1", ["3"]), … ]` list of wms_v2.py, read fresh each time so edits show up. */
 function wmsDemoTasks() {
   const text = fs.readFileSync(WMS_SCRIPT, 'utf8');
@@ -1066,6 +1083,7 @@ function checkTasks(list) {
   if (!Array.isArray(list) || !list.length) throw httpError(400, 'no tasks');
   if (list.length > 50) throw httpError(400, 'at most 50 tasks per batch');
   const NAME_RE = /^[A-Za-z0-9_.-]{1,40}$/;
+  const pre = palletPreNodes();
   return list.map(t => {
     const places = Array.isArray(t.places) ? t.places.map(String) : [];
     const prefix = String(t.prefix ?? 'task');
@@ -1083,8 +1101,12 @@ function checkTasks(list) {
       if (!NAME_RE.test(sku)) throw httpError(400, `bad payload sku: ${sku}`);
       if (!Number.isInteger(quantity) || quantity < 1 || quantity > 10) throw httpError(400, `bad quantity: ${quantity}`);
       if (handler && !NAME_RE.test(handler)) throw httpError(400, `bad handler: ${handler}`);
-      return { prefix, kind: 'delivery', places, payload: { sku, quantity }, handler };
+      const stops = places.map(p => pre[p] ?? p);
+      if (stops[0] === stops[1]) throw httpError(400, 'pick-up and drop-off use the same node in front of the pallet');
+      return { prefix, kind: 'delivery', places: stops, payload: { sku, quantity }, handler };
     }
+    const onPallet = places.find(p => p in pre);
+    if (onPallet) throw noPalletDrive(onPallet);
     return { prefix, places };
   });
 }
@@ -1249,6 +1271,9 @@ function checkPreset(b) {
   if (!/^[\p{L}\p{N} _.,()#+-]{1,60}$/u.test(name)) throw httpError(400, 'name: 1-60 letters, digits, spaces or _.,()#+-');
   if (!kind) throw httpError(400, 'kind must be "each" or "route"');
   if (!places.length || !places.every(p => PLACE_RE.test(p))) throw httpError(400, `bad places: ${JSON.stringify(b.places)}`);
+  const palletSpots = palletPreNodes();
+  const onPallet = places.find(p => p in palletSpots);
+  if (onPallet) throw noPalletDrive(onPallet);
   if (kind === 'each' && places.length > 50) throw httpError(400, 'at most 50 tasks per set (RMF batch limit)');
   if (kind === 'route' && places.length > 100) throw httpError(400, 'at most 100 stops in one route');
   return { name, kind, places };
